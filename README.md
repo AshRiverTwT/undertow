@@ -35,6 +35,43 @@ packets, not by analysis. With 20k rules, the time goes into the multi-pattern s
 runs over every TCP payload twice: once as a packet and once as part of the stream, as in
 Suricata. Results don't depend on the number of threads; a test checks this.
 
+## Run it on Windows
+
+1. Download `undertow-windows-x64.exe` from the [latest release](https://github.com/AshRiverTwT/undertow/releases/latest).
+   Windows may warn that the program is unrecognised, because it isn't signed. Choose *More info*,
+   then *Run anyway*.
+2. Open PowerShell in the folder you downloaded it to, and rename it:
+
+   ```powershell
+   Rename-Item undertow-windows-x64.exe undertow.exe
+   ```
+
+3. Watch it find attacks in a simulated office:
+
+   ```powershell
+   .\undertow.exe lab
+   ```
+
+4. Open the console. This writes a simulated day to a folder, replays it, and serves the console
+   at http://127.0.0.1:8080. Stop it with Ctrl+C.
+
+   ```powershell
+   .\undertow.exe lab --write day
+   .\undertow.exe serve --replay day\lab-1.pcap -c day\lab.toml -r day\lab.rules --intel day\lab-intel.csv
+   ```
+
+5. Check your own traffic. Record it with [Wireshark](https://www.wireshark.org/) and save it as
+   `.pcapng`, then:
+
+   ```powershell
+   .\undertow.exe analyze mytraffic.pcapng
+   .\undertow.exe serve --replay mytraffic.pcapng
+   ```
+
+Watching a network card live (`serve -i`) needs Linux. On Windows, record with Wireshark and
+replay the file. To build it yourself instead, install Rust from [rustup.rs](https://rustup.rs) and run
+`cargo build --release`. The program is then at `target\release\undertow.exe`.
+
 ## Inside
 
 ```
@@ -116,6 +153,7 @@ and two minutes of fuzzing per target.
 
 - HTTP/2, SMTP, LDAP and RDP contents aren't parsed. Rules for HTTP/2 match nothing.
 - No inline blocking. Undertow watches a copy of the traffic.
+- Live capture is Linux only. Windows and macOS analyse and replay capture files.
 - Behavioural thresholds are set for a small to medium office. A large network may need the
   `[detect]` values raised. The defaults are in `undertow.example.toml`.
 - A beacon that sleeps a random exponential time between check-ins has no period to find

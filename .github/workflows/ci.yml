@@ -33,6 +33,19 @@ jobs:
       - name: An ordinary day raises nothing
         run: ./target/release/undertow lab --quiet --hours 2 --staff 100 --check
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release --workspace
+      - run: ./target/release/undertow.exe lab --seeds 2 --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: undertow-windows
+          path: target/release/undertow.exe
+
   fuzz:
     runs-on: ubuntu-latest
     steps:
