@@ -62,7 +62,7 @@ const INTERFACES: &[Interface] = &[
             (58, "SamrSetInformationUser2"),
         ],
     ),
-    ("12345778-1234-abcd-ef00-0123456789ab", "lsarpc", &[]),
+    ("12345778-1234-abcd-ef00-0123456789ab", "lsarpc", &[(43, "LsarRetrievePrivateData")]),
     ("4b324fc8-1670-01d3-1278-5a47bf6ee188", "srvsvc", &[(12, "NetrSessionEnum"), (15, "NetrShareEnum")]),
     ("6bffd098-a112-3610-9833-46c3f87e345a", "wkssvc", &[(2, "NetrWkstaUserEnum")]),
     (
@@ -94,7 +94,14 @@ const INTERFACES: &[Interface] = &[
     ("9556dc99-828c-11cf-a37e-00aa003240c7", "IWbemServices", &[(24, "ExecMethod"), (20, "ExecQuery")]),
     ("000001a0-0000-0000-c000-000000000046", "IRemoteSCMActivator", &[(4, "RemoteCreateInstance")]),
     ("4d9f4ab8-7d1c-11cf-861e-0020af6e7c57", "IRemoteActivation", &[(0, "RemoteActivation")]),
-    ("e1af8308-5d1f-11c9-91a4-08002b14a0fa", "epmapper", &[]),
+    ("e1af8308-5d1f-11c9-91a4-08002b14a0fa", "epmapper", &[(2, "ept_lookup"), (3, "ept_map")]),
+    (
+        "82273fdc-e32a-18c3-3f78-827929dc23ea",
+        "eventlog",
+        &[(0, "ElfrClearELFW"), (1, "ElfrBackupELFW"), (7, "ElfrOpenELW")],
+    ),
+    ("f6beaff7-1e19-4fbb-9f8f-b89e2018337c", "even6", &[(6, "EvtRpcClearLog")]),
+    ("3dde7c30-165d-11d1-ab8f-00805f14db40", "bkrp", &[(0, "BackuprKey")]),
 ];
 
 fn uuid(b: &[u8; 16]) -> String {
@@ -181,7 +188,9 @@ impl Parser {
                 let name = known.map_or("", |i| i.1);
                 let operation = known.and_then(|i| i.2.iter().find(|o| o.0 == opnum)).map_or("", |o| o.1);
                 // The client credential comes just before the last field, which is four bytes.
+                // A signed or sealed call ends in an eight-byte trailer and the signature.
                 let stub = c.rest();
+                let stub = &stub[..stub.len().saturating_sub(if auth_len > 0 { auth_len + 8 } else { 0 })];
                 let zero_credential = name == "netlogon"
                     && matches!(opnum, 15 | 26)
                     && stub.len() > 12

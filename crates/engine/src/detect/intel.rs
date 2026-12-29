@@ -50,7 +50,7 @@ impl Intel {
         for l in lines {
             let f = csv(l);
             let get = |i: Option<usize>| i.and_then(|i| f.get(i)).map_or("", |s| s.trim());
-            if get(verdict) != "" && get(verdict) != "malicious" {
+            if !get(verdict).is_empty() && get(verdict) != "malicious" {
                 continue;
             }
             let i =

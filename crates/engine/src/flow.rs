@@ -624,6 +624,7 @@ impl Flow {
         f.ntlm.into_iter().for_each(|n| out.push(self.key, Body::Ntlm(n)));
         f.smb.into_iter().for_each(|s| out.push(self.key, Body::Smb(s)));
         f.rpc.into_iter().for_each(|r| out.push(self.key, Body::Rpc(r)));
+        f.anomalies.into_iter().for_each(|kind| out.push(self.key, Body::Anomaly(Anomaly { kind })));
     }
 
     fn dns(&mut self, dir: Dir, d: crate::event::Dns, window: &[u8], rules: &RuleSet, out: &mut Out) {

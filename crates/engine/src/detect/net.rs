@@ -64,6 +64,16 @@ impl NetWatch {
                         .with("bits per byte", format!("{:.2}", i.entropy)),
                 );
             }
+            (Body::Anomaly(a), Some(f)) if a.kind == AnomalyKind::SmbCompressionOverflow => out.push(
+                Finding::new("smbghost", Severity::Critical, Tactic::PrivilegeEscalation, "T1068", f.src)
+                    .title(format!("SMBGhost exploit sent to {}", f.dst))
+                    .detail(
+                        "An SMB 3 compressed message whose declared sizes overflow when added. Unpatched Windows \
+                         10 and Server 2019 then write past a buffer in the kernel (CVE-2020-0796).",
+                    )
+                    .target(f.dst)
+                    .flow(f),
+            ),
             (Body::Anomaly(a), Some(f)) => {
                 let (title, detail) = match a.kind {
                     AnomalyKind::TcpOverlapConflict => (

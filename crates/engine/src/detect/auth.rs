@@ -19,6 +19,10 @@ const ROAST_ANY: usize = 8;
 /// Guessing spread out to stay under lockout policies shows over a longer time.
 const SLOW_WINDOW: u64 = 3600 * SEC;
 const MAX_NAMES: usize = 2000;
+/// Accounts one client asks to log on within BURST_WINDOW. People log on one at a time, and
+/// even a terminal server sees them arrive over minutes; tools try a list at machine speed.
+const BURST_ACCOUNTS: usize = 8;
+const BURST_WINDOW: u64 = 10 * SEC;
 
 #[derive(Default)]
 struct Failures {
@@ -37,6 +41,9 @@ struct Tickets {
     strong: BTreeMap<String, Ts>,
     /// Accounts asked for without proof of knowing the password.
     bare: BTreeMap<String, Ts>,
+    /// Accounts in logon requests over the last few seconds.
+    burst: BTreeMap<String, Ts>,
+    burst_reported: bool,
 }
 
 pub struct Auth {
@@ -75,6 +82,31 @@ impl Auth {
                     (KrbType::AsReq, _) => {
                         self.tickets.get(f.src, e.ts).bare.retain(|_, t| e.ts.since(*t) < WINDOW);
                         let t = self.tickets.get(f.src, e.ts);
+                        t.burst.retain(|_, at| e.ts.since(*at) < BURST_WINDOW);
+                        if !k.client.is_empty() && t.burst.len() < MAX_NAMES {
+                            t.burst.insert(k.client.to_ascii_lowercase(), e.ts);
+                        }
+                        if t.burst.len() >= BURST_ACCOUNTS && !t.burst_reported {
+                            t.burst_reported = true;
+                            out.push(
+                                Finding::new(
+                                    "account_sweep",
+                                    Severity::Medium,
+                                    Tactic::CredentialAccess,
+                                    "T1110.003",
+                                    f.src,
+                                )
+                                .title(format!("{} tried to log on as {} accounts within seconds", f.src, t.burst.len()))
+                                .detail(
+                                    "Kerberos logons for many different accounts from one machine, faster than people \
+                                     type. Kerbrute and similar tools do this to find valid names or to try one \
+                                     password on all of them.",
+                                )
+                                .target(f.dst)
+                                .flow(f)
+                                .with("accounts", sample(t.burst.keys(), 8)),
+                            );
+                        }
                         if k.preauth {
                             t.bare.remove(&k.client);
                         } else if t.bare.len() < MAX_NAMES {
@@ -236,7 +268,7 @@ impl Auth {
             return;
         }
         let n = s.unknown.len();
-        if n == cfg.detect.spray_accounts || n % 100 == 0 {
+        if n == cfg.detect.spray_accounts || n.is_multiple_of(100) {
             out.push(
                 Finding::new("user_enumeration", Severity::Medium, Tactic::Discovery, "T1087.002", f.src)
                     .title(format!("{} is guessing account names", f.src))
@@ -327,7 +359,7 @@ impl Auth {
             return;
         }
         let n = t.services.len();
-        if n == ROAST_SERVICES || n % 25 == 0 {
+        if n == ROAST_SERVICES || n.is_multiple_of(25) {
             out.push(
                 Finding::new("kerberoast", Severity::High, Tactic::CredentialAccess, "T1558.003", f.src)
                     .title(format!("{client} is collecting crackable service tickets"))

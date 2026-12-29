@@ -3,7 +3,7 @@
 
 use super::ntlm::{self, utf16le};
 use super::rpc;
-use crate::event::{Dir, Ntlm, Rpc, Smb, SmbOp, clean};
+use crate::event::{AnomalyKind, Dir, Ntlm, Rpc, Smb, SmbOp, clean};
 use ahash::AHashMap;
 use undertow_packet::cursor::Cursor;
 
@@ -19,7 +19,7 @@ pub fn looks_like_smb(d: &[u8]) -> Option<bool> {
     if d.len() < 8 {
         return if d.first().is_none_or(|b| *b == 0) { None } else { Some(false) };
     }
-    Some(d[0] == 0 && matches!(d[4], 0xff | 0xfe | 0xfd) && &d[5..8] == b"SMB")
+    Some(d[0] == 0 && matches!(d[4], 0xfd..=0xff) && &d[5..8] == b"SMB")
 }
 
 enum Pending {
@@ -48,6 +48,7 @@ pub struct Found {
     pub smb: Vec<Smb>,
     pub rpc: Vec<Rpc>,
     pub ntlm: Vec<Ntlm>,
+    pub anomalies: Vec<AnomalyKind>,
 }
 
 impl Parser {
@@ -120,6 +121,15 @@ impl Parser {
                 self.smb1(dir, m, out);
             }
             0xfd => self.encrypted = true,
+            // Compression transform: the original size and the offset of the compressed part.
+            // Their sum is what vulnerable servers allocate, and an overflow is the exploit.
+            0xfc if m.get(1..4) == Some(b"SMB") => {
+                let mut c = Cursor::new(m.get(4..)?);
+                let (size, _alg, _flags, offset) = (c.u32le()?, c.u16le()?, c.u16le()?, c.u32le()?);
+                if size.checked_add(offset).is_none() || offset as usize > m.len() {
+                    out.anomalies.push(AnomalyKind::SmbCompressionOverflow);
+                }
+            }
             _ => {}
         }
         Some(())
@@ -415,6 +425,27 @@ pub mod build {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    fn compressed(size: u32, offset: u32) -> Vec<u8> {
+        let mut m = vec![0xfc, b'S', b'M', b'B'];
+        m.extend(size.to_le_bytes());
+        m.extend([1, 0, 0, 0]);
+        m.extend(offset.to_le_bytes());
+        m.extend([0x41; 40]);
+        let mut framed = (m.len() as u32).to_be_bytes().to_vec();
+        framed.extend(m);
+        framed
+    }
+
+    #[test]
+    fn notices_smbghost() {
+        let mut p = Parser::default();
+        let mut out = Found::default();
+        p.data(Dir::ToServer, &compressed(4096, 0), &mut out);
+        assert!(out.anomalies.is_empty());
+        p.data(Dir::ToServer, &compressed(u32::MAX, 16), &mut out);
+        assert_eq!(out.anomalies, [AnomalyKind::SmbCompressionOverflow]);
+    }
 
     fn session() -> Vec<(Dir, Vec<u8>)> {
         use Dir::{ToClient as S, ToServer as C};

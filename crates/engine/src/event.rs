@@ -390,6 +390,8 @@ pub enum AnomalyKind {
     /// A reset whose sequence number the receiver would ignore.
     ImplausibleReset,
     MalformedPacket,
+    /// An SMB 3 compression header whose sizes overflow when added (CVE-2020-0796).
+    SmbCompressionOverflow,
 }
 
 #[derive(Clone, Debug, Serialize)]

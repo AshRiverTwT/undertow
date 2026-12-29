@@ -182,6 +182,8 @@ pub struct Analyst {
     intel: Intel,
     alerts: AHashMap<AlertKey, Alert>,
     next_id: u64,
+    /// When the alert table was last cleared of old alerts.
+    pruned: Ts,
     correlator: Correlator,
 }
 
@@ -203,6 +205,7 @@ impl Analyst {
             intel,
             alerts: AHashMap::new(),
             next_id: 1,
+            pruned: Ts(0),
             correlator: Correlator::default(),
         }
     }
@@ -264,7 +267,10 @@ impl Analyst {
             out.push(Report::Alert { alert: a, new: false });
             return;
         }
-        if self.alerts.len() >= MAX_ALERT_KEYS {
+        // A full table is cleared at most once a minute. When every alert in it is recent, a
+        // flood of new ones would otherwise make each of them walk the whole table.
+        if self.alerts.len() >= MAX_ALERT_KEYS && ts.since(self.pruned) >= 60 * SEC {
+            self.pruned = ts;
             self.alerts.retain(|_, a| ts.since(a.last) < MERGE_WINDOW);
         }
         let mut a = Alert {

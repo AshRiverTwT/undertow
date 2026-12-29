@@ -13,6 +13,12 @@ const PROGRAMS: [&str; 10] = [".exe", ".dll", ".sys", ".bat", ".cmd", ".ps1", ".
 const DROP_MEMORY: u64 = 600 * SEC;
 /// Hosts asked for their sessions or local groups before it counts as mapping the network.
 const MAPPED_HOSTS: usize = 5;
+/// Netlogon logons from one client to one server before it counts as guessing. A computer
+/// needs one; Zerologon needs 256 on average.
+const NETLOGON_TRIES: u32 = 20;
+/// Endpoint mapper lookups from one client. Windows asks for an endpoint with ept_map;
+/// listing them with ept_lookup is what rpcdump and scanners do.
+const EPM_LOOKUPS: u32 = 20;
 
 #[derive(Default)]
 struct Files {
@@ -28,6 +34,8 @@ pub struct ActiveDirectory {
     dropped: Tracked<(IpAddr, IpAddr), Option<(Ts, String)>>,
     files: Tracked<(IpAddr, IpAddr), Files>,
     mapped: Tracked<IpAddr, BTreeSet<IpAddr>>,
+    netlogon: Tracked<(IpAddr, IpAddr), u32>,
+    lookups: Tracked<IpAddr, u32>,
 }
 
 impl Default for ActiveDirectory {
@@ -37,6 +45,8 @@ impl Default for ActiveDirectory {
             dropped: Tracked::new(20_000, 900),
             files: Tracked::new(20_000, 300),
             mapped: Tracked::new(20_000, 1800),
+            netlogon: Tracked::new(20_000, 600),
+            lookups: Tracked::new(20_000, 600),
         }
     }
 }
@@ -120,7 +130,11 @@ impl ActiveDirectory {
         }
         let n = cfg.detect.ransomware_files;
         // Copying a folder changes many files too, but does not rename them all to one new ending.
-        if w.renamed >= n / 2 && w.changed.len() >= n && w.endings.len() <= 3 && w.changed.len() % n == 0 {
+        if w.renamed >= n / 2
+            && w.changed.len() >= n
+            && w.endings.len() <= 3
+            && w.changed.len().is_multiple_of(n)
+        {
             out.push(
                 Finding::new("mass_file_change", Severity::Critical, Tactic::Impact, "T1486", f.src)
                     .title(format!("Files on {} are being renamed in bulk", f.dst))
@@ -241,6 +255,58 @@ impl ActiveDirectory {
                 "The logon used a credential of all zeros, which no real client computes. An unpatched domain \
                  controller accepts one in 256 of these and lets the caller reset its password (CVE-2020-1472).",
             ),
+            // Sealed calls hide the credential, but not how many there are.
+            "NetrServerAuthenticate2" | "NetrServerAuthenticate3" => {
+                let n = self.netlogon.get((f.src, f.dst), e.ts);
+                *n += 1;
+                if *n == NETLOGON_TRIES {
+                    add(
+                        "zerologon",
+                        Critical,
+                        Tactic::PrivilegeEscalation,
+                        "T1210",
+                        format!("Zerologon attack on domain controller {to}"),
+                        &format!(
+                            "{NETLOGON_TRIES} Netlogon logons within minutes. A computer logs on once; Zerologon \
+                             repeats until one in 256 succeeds and then resets the controller's password \
+                             (CVE-2020-1472)."
+                        ),
+                    );
+                }
+            }
+            "ElfrClearELFW" | "EvtRpcClearLog" => add(
+                "log_cleared",
+                High,
+                Tactic::DefenseEvasion,
+                "T1070.001",
+                format!("{} cleared an event log on {to}", f.src),
+                "Clearing a log over the network removes the record of what was done there. Administrators \
+                 rarely do it, intruders often do.",
+            ),
+            "LsarRetrievePrivateData" => add(
+                "lsa_secret_read",
+                High,
+                Tactic::CredentialAccess,
+                "T1003.004",
+                format!("{} read an LSA secret from {to}", f.src),
+                "LSA secrets hold service passwords and, on a domain controller, the key that decrypts every \
+                 user's DPAPI data. Mimikatz reads them this way (lsadump::secrets, lsadump::backupkeys).",
+            ),
+            "ept_lookup" => {
+                let n = self.lookups.get(f.src, e.ts);
+                *n += 1;
+                if *n == EPM_LOOKUPS {
+                    add(
+                        "rpc_enumeration",
+                        Medium,
+                        Tactic::Discovery,
+                        "T1046",
+                        format!("{} is listing the RPC services of {to}", f.src),
+                        "Many endpoint mapper lookups in a row. Windows asks for one service at a time; rpcdump \
+                         and scanners list them all to find something to attack.",
+                    );
+                }
+            }
             "NetrSessionEnum" | "NetrWkstaUserEnum" | "SamrGetMembersInAlias" => {
                 let m = self.mapped.get(f.src, e.ts);
                 if m.insert(to) && m.len() == MAPPED_HOSTS {
