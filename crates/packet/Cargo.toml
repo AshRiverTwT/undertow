@@ -1,0 +1,16 @@
+[package]
+name = "undertow-packet"
+description = "Packet decoding, IP defragmentation, capture files and packet crafting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+ahash.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

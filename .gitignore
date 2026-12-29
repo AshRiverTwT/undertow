@@ -1,0 +1,9 @@
+/target
+/fuzz/target
+/fuzz/corpus
+/fuzz/artifacts
+/corpora
+*.db
+*.db-wal
+*.db-shm
+/out

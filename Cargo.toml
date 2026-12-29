@@ -1,0 +1,43 @@
+[workspace]
+resolver = "3"
+members = ["crates/packet", "crates/engine", "crates/lab", "crates/cli"]
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/AshRiverTwT/undertow"
+
+[workspace.dependencies]
+undertow-packet = { path = "crates/packet" }
+undertow-engine = { path = "crates/engine" }
+undertow-lab = { path = "crates/lab" }
+aho-corasick = "1.1"
+regex = "1.13"
+aes = "0.9"
+aes-gcm = "0.11"
+hkdf = "0.13"
+sha2 = "0.11"
+md-5 = "0.11"
+flate2 = "1"
+ahash = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+proptest = "1"
+crossbeam-channel = "0.5"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+debug = "line-tables-only"
+# A sensor must not wrap silently on attacker-controlled lengths.
+overflow-checks = true
+
+[profile.dev]
+opt-level = 1
