@@ -48,6 +48,8 @@ struct Batch {
     now: Ts,
     next_index: u64,
     last: bool,
+    /// The packet counts so far, for the sink's progress reports.
+    counted: Stats,
 }
 
 /// Counters for the whole run.
@@ -224,6 +226,7 @@ impl Engine {
 
     fn flush(&mut self) {
         self.batch.next_index = self.index;
+        self.batch.counted = self.stats;
         let b = Arc::new(std::mem::replace(&mut self.batch, empty(self.workers.len())));
         self.batch.now = b.now;
         // A send fails only if the thread panicked. `finish` reports that.
@@ -303,7 +306,10 @@ fn analyse(
             sink.report(r);
         }
         stats.last = b.now;
-        sink.batch_done(&stats);
+        let c = &b.counted;
+        let progress =
+            Stats { flows: stats.flows, events: stats.events, alerts: stats.alerts, last: b.now, ..*c };
+        sink.batch_done(&progress);
     }
     stats
 }

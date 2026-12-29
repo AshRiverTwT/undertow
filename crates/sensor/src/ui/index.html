@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Undertow</title>
+<style>
+:root {
+  color-scheme: dark;
+  --surface-0: #111111;
+  --surface-1: #191919;
+  --surface-2: #222222;
+  --line: #2e2e2e;
+  --grid: #2a2a2a;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --text-muted: #6f6f6f;
+  --series-1: #338ced;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  --neutral: #8a8a8a;
+  --focus: #6aabf1;
+  font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary); }
+a { color: var(--focus); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+header { display: flex; align-items: center; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--surface-1); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
+header nav { display: flex; gap: 4px; }
+header nav a { color: var(--text-secondary); padding: 6px 10px; border-radius: 6px; }
+header nav a.on { color: var(--text-primary); background: var(--surface-2); text-decoration: none; }
+header .src { margin-left: auto; color: var(--text-secondary); font-size: 12px; display: flex; gap: 8px; align-items: center; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); display: inline-block; }
+.dot.live { background: var(--good); }
+form.search { display: flex; }
+form.search input { background: var(--surface-0); border: 1px solid var(--line); color: var(--text-primary); border-radius: 6px; padding: 6px 10px; width: 220px; }
+main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+h3 { font-size: 13px; margin: 0 0 10px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .06em; }
+.grid { display: grid; gap: 16px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 16px; }
+.two { grid-template-columns: 2fr 1fr; }
+@media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.tile .v { white-space: nowrap; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--text-secondary); font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr.row { cursor: pointer; }
+tr.row:hover td { background: var(--surface-2); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.muted { color: var(--text-secondary); }
+.sev { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sev i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.sev.low i { background: var(--neutral); } .sev.medium i { background: var(--warning); }
+.sev.high i { background: var(--serious); } .sev.critical i { background: var(--critical); transform: rotate(45deg); }
+.chip { display: inline-block; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; color: var(--text-secondary); margin: 0 4px 4px 0; }
+.bar-row { display: grid; grid-template-columns: 150px 1fr 48px; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+.bar-row .track { height: 12px; position: relative; }
+.bar-row .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bar-row .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: 180px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; white-space: nowrap; display: none; }
+.timeline { border-left: 2px solid var(--line); margin-left: 8px; padding-left: 18px; }
+.step { position: relative; margin-bottom: 18px; }
+.step::before { content: ""; position: absolute; left: -25px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface-1); border: 2px solid var(--series-1); }
+.step .when { color: var(--text-secondary); font-size: 12px; }
+.ev { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; font-size: 13px; margin-top: 6px; }
+.ev dt { color: var(--text-secondary); }
+.ev dd { margin: 0; word-break: break-all; }
+pre { background: var(--surface-0); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; max-height: 320px; font-size: 12px; }
+.empty { color: var(--text-secondary); padding: 24px; text-align: center; }
+.filters { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.filters button { background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.filters button.on { color: var(--text-primary); border-color: var(--focus); }
+.score { font-size: 32px; font-weight: 600; }
+.hosts td:first-child { width: 160px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>UNDERTOW</h1>
+  <nav>
+    <a href="#/" data-v="overview">Overview</a>
+    <a href="#/incidents" data-v="incidents">Incidents</a>
+    <a href="#/alerts" data-v="alerts">Alerts</a>
+    <a href="#/events" data-v="events">Events</a>
+  </nav>
+  <form class="search" id="search"><input name="q" placeholder="IP address or community ID" aria-label="Search"></form>
+  <div class="src"><span class="dot" id="dot"></span><span id="source">connecting</span></div>
+</header>
+<main id="view"></main>
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async p => { const r = await fetch(p); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+const SEV = ["low", "medium", "high", "critical"];
+const sevName = s => typeof s === "number" ? SEV[s] : String(s).toLowerCase();
+const sev = s => { const n = sevName(s); return `<span class="sev ${n}"><i></i>${n}</span>`; };
+const num = n => n == null ? "–" : n >= 1e9 ? (n/1e9).toFixed(1)+"G" : n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e4 ? (n/1e3).toFixed(0)+"k" : String(Math.round(n));
+const bytes = n => n == null ? "–" : n >= 1e9 ? +(n/1e9).toFixed(1)+" GB" : n >= 1e6 ? Math.round(n/1e6)+" MB" : n >= 1e3 ? (n/1e3).toFixed(0)+" kB" : n+" B";
+const bits = n => n >= 1e9 ? +(n/1e9).toFixed(2)+" Gbit/s" : n >= 1e6 ? +(n/1e6).toFixed(1)+" Mbit/s" : n > 0 ? Math.round(n/1e3)+" kbit/s" : "0";
+const time = t => { if (t == null) return "–"; const d = new Date(typeof t === "string" ? t : t / 1e6); return d.toISOString().replace("T", " ").slice(0, 19); };
+const ip = a => a ? `<a class="mono" href="#/hosts/${encodeURIComponent(a)}">${esc(a)}</a>` : "–";
+const tactic = t => { const s = String(t).replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(); return s[0].toUpperCase() + s.slice(1); };
+
+let current = null;
+async function route() {
+  const [, view, arg] = location.hash.replace(/^#/, "").split("/");
+  const name = view || "overview";
+  document.querySelectorAll("header nav a").forEach(a => a.classList.toggle("on", a.dataset.v === name || (name === "incident" && a.dataset.v === "incidents")));
+  current = { name, arg: arg && decodeURIComponent(arg) };
+  try { await render(); } catch (e) { $("#view").innerHTML = `<div class="card empty">Could not load: ${esc(e.message)}</div>`; }
+}
+async function render() {
+  const v = $("#view");
+  const { name, arg } = current;
+  if (name === "overview") v.innerHTML = await overview();
+  else if (name === "incidents" && arg) v.innerHTML = await incident(arg);
+  else if (name === "incidents") v.innerHTML = await incidents();
+  else if (name === "alerts" && arg) v.innerHTML = await alertPage(arg);
+  else if (name === "alerts") v.innerHTML = await alerts();
+  else if (name === "hosts") v.innerHTML = await host(arg);
+  else if (name === "events") v.innerHTML = await events(arg);
+  wire(v);
+}
+function wire(v) {
+  v.querySelectorAll("tr.row[data-href]").forEach(r => r.addEventListener("click", e => { if (!e.target.closest("a")) location.hash = r.dataset.href; }));
+  const c = v.querySelector(".chart"); if (c) hover(c);
+  v.querySelectorAll(".filters button").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; render(); }));
+}
+
+async function summary() { return api("/api/summary"); }
+
+function throughput(series) {
+  if (series.length < 2) return `<div class="empty">Waiting for traffic.</div>`;
+  const W = 800, H = 180, L = 78, B = 22, T = 8;
+  const xs = series.map(p => p[0]), ys = series.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), ymax = Math.max(...ys) * 1.1 || 1;
+  const X = x => L + (x - x0) / Math.max(1, x1 - x0) * (W - L - 8), Y = y => T + (1 - y / ymax) * (H - T - B);
+  const ticks = [0, .5, 1].map(f => ymax * f);
+  const grid = ticks.map(t => `<line x1="${L}" x2="${W-8}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--grid)"/><text x="${L-6}" y="${Y(t)+4}" fill="var(--text-secondary)" font-size="11" text-anchor="end">${bits(t).replace(" ", "\u00a0")}</text>`).join("");
+  const xl = [x0, (x0+x1)/2, x1].map((t, i) => `<text x="${X(t)}" y="${H-6}" fill="var(--text-secondary)" font-size="11" text-anchor="${["start","middle","end"][i]}">${new Date(t*1000).toISOString().slice(11,16)}</text>`).join("");
+  const d = series.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
+  const data = esc(JSON.stringify(series.map(p => [X(p[0]), Y(p[1]), p[0], p[1]])));
+  return `<div class="chart" data-points="${data}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Throughput over time">${grid}${xl}
+    <path d="${d}" fill="none" stroke="var(--series-1)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+    <line class="cross" y1="${T}" y2="${H-B}" stroke="var(--text-muted)" stroke-dasharray="3 3" visibility="hidden"/>
+    <circle class="mk" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2" visibility="hidden"/>
+  </svg><div class="tip"></div></div>`;
+}
+function hover(c) {
+  const pts = JSON.parse(c.dataset.points || "[]"), svg = $("svg", c), tip = $(".tip", c);
+  if (!pts.length) return;
+  svg.addEventListener("mousemove", e => {
+    const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * 800;
+    let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - vx) < Math.abs(best[0] - vx)) best = p;
+    const cr = $(".cross", svg), mk = $(".mk", svg);
+    cr.setAttribute("x1", best[0]); cr.setAttribute("x2", best[0]); cr.setAttribute("visibility", "visible");
+    mk.setAttribute("cx", best[0]); mk.setAttribute("cy", best[1]); mk.setAttribute("visibility", "visible");
+    tip.style.display = "block";
+    tip.innerHTML = `${new Date(best[2]*1000).toISOString().slice(11,19)} UTC<br><b>${bits(best[3])}</b>`;
+    const px = best[0] / 800 * r.width;
+    tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth) + "px"; tip.style.top = "8px";
+  });
+  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; svg.querySelectorAll(".cross,.mk").forEach(n => n.setAttribute("visibility", "hidden")); });
+}
+function bars(rows, label = x => esc(x)) {
+  if (!rows.length) return `<div class="empty">None yet.</div>`;
+  const max = Math.max(...rows.map(r => r[1]));
+  return rows.map(r => `<div class="bar-row"><span title="${esc(r[0])}">${label(r[0])}</span><span class="track"><span class="fill" style="width:${(r[1]/max*100).toFixed(1)}%"></span></span><span class="n">${num(r[1])}</span></div>`).join("");
+}
+
+async function overview() {
+  const [s, inc] = await Promise.all([summary(), api("/api/incidents?limit=8")]);
+  const c = s.capture, a = s.alerts_by_severity;
+  const tile = (k, v, sub = "") => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div><div class="k">${sub}</div></div>`;
+  return `<div class="grid tiles">
+      ${tile("Packets", num(c.packets), c.drops ? `${num(c.drops)} dropped by the kernel` : "none dropped")}
+      ${tile("Traffic", bytes(c.bytes), c.rate.bps ? bits(c.rate.bps) : "")}
+      ${tile("Flows", num(c.flows), `${num(c.events)} events`)}
+      ${tile("Incidents", num(s.incidents), "")}
+      ${tile("Critical", num(a.critical), sev("critical"))}
+      ${tile("High", num(a.high), sev("high"))}
+      ${tile("Medium", num(a.medium), sev("medium"))}
+      ${tile("Low", num(a.low), sev("low"))}
+    </div>
+    <div class="grid two">
+      <div class="card"><h3>Throughput</h3>${throughput(c.series)}</div>
+      <div class="card"><h3>Alerts by tactic</h3>${bars(s.tactics, t => esc(tactic(t)))}</div>
+    </div>
+    <div class="grid two" style="margin-top:16px">
+      <div class="card"><h3>Top incidents</h3>${incidentTable(inc)}</div>
+      <div class="card"><h3>Alerts by detector</h3>${bars(s.kinds)}<h3 style="margin-top:18px">Events stored</h3>${bars(s.events)}</div>
+    </div>`;
+}
+function incidentTable(list) {
+  if (!list.length) return `<div class="empty">No incidents. Nothing has been correlated yet.</div>`;
+  return `<table><tr><th>Score</th><th>Severity</th><th>Incident</th><th>Tactics</th><th>Last seen</th></tr>
+    ${list.map(i => `<tr class="row" data-href="#/incidents/${i.id}"><td><b>${i.score}</b></td><td>${sev(i.severity)}</td><td>${esc(i.title)}<div class="muted">${Object.keys(i.hosts).length} hosts, ${i.alerts.length} alerts</div></td><td>${i.tactics.map(t => `<span class="chip">${esc(tactic(t))}</span>`).join("")}</td><td class="mono muted">${time(i.last)}</td></tr>`).join("")}</table>`;
+}
+async function incidents() {
+  const list = await api("/api/incidents?limit=200");
+  return `<div class="card"><h2>Incidents</h2>${incidentTable(list)}</div>`;
+}
+async function incident(id) {
+  const i = await api(`/api/incidents/${encodeURIComponent(id)}`);
+  const roles = Object.entries(i.hosts);
+  return `<p><a href="#/incidents">← Incidents</a></p>
+    <div class="grid two">
+      <div class="card">
+        <h2>${esc(i.title)}</h2>
+        <p>${sev(i.severity)} <span class="muted">· ${time(i.first)} to ${time(i.last)}</span></p>
+        <div>${i.tactics.map(t => `<span class="chip">${esc(tactic(t))}</span>`).join("")}${i.techniques.map(t => `<span class="chip mono">${esc(t)}</span>`).join("")}</div>
+        <h3 style="margin-top:18px">What happened</h3>
+        <div class="timeline">${i.alert_list.map(a => `<div class="step"><div class="when mono">${time(a.first)}${a.count > 1 ? ` · ${a.count} times` : ""}</div>
+          <div>${sev(a.severity)} <a href="#/alerts/${a.id}">${esc(a.title)}</a></div>
+          <div class="muted">${esc(a.detail)}</div></div>`).join("")}</div>
+      </div>
+      <div class="card"><h3>Score</h3><div class="score">${i.score}<span class="muted" style="font-size:14px"> / 100</span></div>
+        <h3 style="margin-top:18px">Hosts</h3>
+        <table class="hosts">${roles.map(([h, r]) => `<tr><td>${ip(h)}</td><td class="muted">${esc(String(r).toLowerCase())}</td></tr>`).join("")}</table>
+      </div>
+    </div>`;
+}
+let filter = "all";
+async function alerts() {
+  const min = { all: 0, medium: 1, high: 2, critical: 3 }[filter] ?? 0;
+  const list = await api(`/api/alerts?limit=500&min_severity=${min}`);
+  return `<div class="card"><h2>Alerts</h2>
+    <div class="filters" role="group" aria-label="Minimum severity">${["all","medium","high","critical"].map(f => `<button data-f="${f}" class="${f===filter?"on":""}">${f === "all" ? "All" : f[0].toUpperCase()+f.slice(1)+" and up"}</button>`).join("")}</div>
+    ${alertTable(list)}</div>`;
+}
+function alertTable(list) {
+  if (!list.length) return `<div class="empty">No alerts.</div>`;
+  return `<table><tr><th>Last seen</th><th>Severity</th><th>Alert</th><th>From</th><th>To</th><th>Technique</th></tr>
+    ${list.map(a => `<tr class="row" data-href="#/alerts/${a.id}"><td class="mono muted">${time(a.last)}</td><td>${sev(a.severity)}</td><td>${esc(a.title)}${a.count > 1 ? ` <span class="muted">×${a.count}</span>` : ""}<div class="muted">${esc(a.kind)}</div></td><td>${ip(a.actor)}</td><td>${ip(a.target)}</td><td class="mono">${esc(a.technique)}</td></tr>`).join("")}</table>`;
+}
+async function alertPage(id) {
+  const a = await api(`/api/alerts/${encodeURIComponent(id)}`);
+  const evs = a.community_id ? await api(`/api/events?community_id=${encodeURIComponent(a.community_id)}&limit=25`) : [];
+  return `<p><a href="#/alerts">← Alerts</a>${a.incident ? ` · <a href="#/incidents/${a.incident}">Incident ${a.incident}</a>` : ""}</p>
+    <div class="card"><h2>${esc(a.title)}</h2><p>${sev(a.severity)} <span class="muted">· ${esc(tactic(a.tactic))} · <span class="mono">${esc(a.technique)}</span> · ${esc(a.kind)}${a.sid ? ` · rule ${a.sid}` : ""}</span></p>
+    <p>${esc(a.detail)}</p>
+    <dl class="ev"><dt>From</dt><dd>${ip(a.actor)}</dd><dt>To</dt><dd>${ip(a.target)}${a.port ? ":" + a.port : ""}</dd>
+    <dt>First</dt><dd class="mono">${time(a.first)}</dd><dt>Last</dt><dd class="mono">${time(a.last)}</dd><dt>Count</dt><dd>${a.count}</dd>
+    ${a.community_id ? `<dt>Community ID</dt><dd class="mono"><a href="#/events/${encodeURIComponent(a.community_id)}">${esc(a.community_id)}</a></dd>` : ""}
+    ${a.evidence.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>
+    <div class="card" style="margin-top:16px"><h3>Events of this flow</h3>${eventTable(evs)}</div>`;
+}
+function eventSummary(e) {
+  const b = e[e.event_type] || {};
+  switch (e.event_type) {
+    case "dns": return `${b.response ? "answer" : "query"} ${esc(b.query)}${b.response ? ` → ${esc((b.answers||[]).map(x => x.data).join(", ") || b.rcode_name || b.rcode)}` : ""}`;
+    case "http": return `${esc(b.method)} ${esc(b.host)}${esc(String(b.uri||"").slice(0, 80))} → ${esc(b.status)}`;
+    case "tls": return `${esc(b.sni || "(no name)")} ${b.ja4 ? `<span class="mono muted">${esc(b.ja4)}</span>` : ""}`;
+    case "flow": return `${esc(b.app || e.proto)} · ${bytes((b.total?.payload||[0,0])[0])} up, ${bytes((b.total?.payload||[0,0])[1])} down · ${esc(b.state)}`;
+    case "smb": return `${esc(b.op)} ${esc(b.share)} ${esc(b.path)}`;
+    case "rpc": return `${esc(b.name)} ${esc(b.operation)}`;
+    case "kerberos": return `${esc(b.msg)} ${esc(b.client)} ${esc(b.service)}${b.error ? " error " + b.error : ""}`;
+    default: return `<span class="muted">${esc(JSON.stringify(b).slice(0, 120))}</span>`;
+  }
+}
+function eventTable(list) {
+  if (!list.length) return `<div class="empty">No events.</div>`;
+  return `<table><tr><th>Time</th><th>Type</th><th>From</th><th>To</th><th>Details</th></tr>
+    ${list.map(e => `<tr><td class="mono muted">${time(e.timestamp)}</td><td>${esc(e.event_type)}</td><td>${ip(e.src_ip)}${e.src_port ? `<span class="muted">:${e.src_port}</span>` : ""}</td><td>${ip(e.dest_ip)}${e.dest_port ? `<span class="muted">:${e.dest_port}</span>` : ""}</td><td>${eventSummary(e)}<details><summary>JSON</summary><pre>${esc(JSON.stringify(e, null, 2))}</pre></details></td></tr>`).join("")}</table>`;
+}
+async function events(cid) {
+  const q = cid ? `community_id=${encodeURIComponent(cid)}&` : "";
+  const list = await api(`/api/events?${q}limit=200`);
+  return `<div class="card"><h2>${cid ? `Events of flow <span class="mono">${esc(cid)}</span>` : "Latest events"}</h2>${eventTable(list)}</div>`;
+}
+async function host(addr) {
+  const [h, evs] = await Promise.all([api(`/api/hosts/${encodeURIComponent(addr)}`), api(`/api/events?ip=${encodeURIComponent(addr)}&limit=40`)]);
+  const peers = h.peers.map(p => [p.ip, p.flows]);
+  return `<div class="grid tiles">
+      <div class="card tile"><div class="k">Host</div><div class="v mono" style="font-size:20px">${esc(addr)}</div></div>
+      <div class="card tile"><div class="k">First seen</div><div class="v mono" style="font-size:15px">${time(h.first)}</div></div>
+      <div class="card tile"><div class="k">Last seen</div><div class="v mono" style="font-size:15px">${time(h.last)}</div></div>
+      <div class="card tile"><div class="k">Events</div><div class="v">${num(h.events)}</div></div>
+      <div class="card tile"><div class="k">Alerts</div><div class="v">${num(h.alerts.length)}</div></div>
+    </div>
+    <div class="grid two"><div class="card"><h3>Alerts</h3>${alertTable(h.alerts)}</div>
+      <div class="card"><h3>Talks to most (flows)</h3>${bars(peers, x => ip(x))}<h3 style="margin-top:18px">Looks up</h3>${bars(h.lookups.map(l => [l.name, l.count]))}</div></div>
+    <div class="card" style="margin-top:16px"><h3>Recent events</h3>${eventTable(evs)}</div>`;
+}
+
+$("#search").addEventListener("submit", e => {
+  e.preventDefault();
+  const q = e.target.q.value.trim(); if (!q) return;
+  location.hash = /^[0-9a-f.:]+$/i.test(q) ? `#/hosts/${encodeURIComponent(q)}` : `#/events/${encodeURIComponent(q)}`;
+});
+window.addEventListener("hashchange", route);
+
+// Live updates: refresh the open view at most every two seconds while things change.
+let dirty = false, live = false;
+function connect() {
+  const es = new EventSource("/api/stream");
+  es.onopen = () => { live = true; $("#dot").classList.add("live"); };
+  es.onmessage = () => { dirty = true; };
+  es.onerror = () => { live = false; $("#dot").classList.remove("live"); };
+}
+setInterval(async () => {
+  try { const s = await summary(); $("#source").textContent = `${s.capture.source || "idle"} · ${num(s.capture.packets)} packets`; } catch { $("#source").textContent = "offline"; }
+  if (dirty && current && ["overview", "incidents", "alerts"].includes(current.name) && !current.arg && !document.querySelector("details[open]")) { dirty = false; render(); }
+}, 2000);
+connect();
+route();
+</script>
+</body>
+</html>

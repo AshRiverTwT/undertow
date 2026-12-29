@@ -9,7 +9,6 @@ license.workspace = true
 undertow-packet.workspace = true
 undertow-engine.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

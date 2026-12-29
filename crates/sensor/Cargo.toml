@@ -1,0 +1,25 @@
+[package]
+name = "undertow-sensor"
+description = "Live capture, storage and the web console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+undertow-packet.workspace = true
+undertow-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true
+libc = "0.2"
+rusqlite = { version = "0.37", features = ["bundled"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "signal"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+undertow-lab.workspace = true
+
+[lints]
+workspace = true

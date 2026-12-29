@@ -2,15 +2,32 @@ use undertow_lab::score::score;
 use undertow_lab::{Options, analyze, build};
 
 fn small(only: &[&str]) -> Options {
-    Options { staff: 40, hours: 3.0, only: only.iter().map(|s| (*s).to_owned()).collect(), ..Options::default() }
+    Options {
+        staff: 40,
+        hours: 3.0,
+        only: only.iter().map(|s| (*s).to_owned()).collect(),
+        ..Options::default()
+    }
 }
 
 #[test]
 fn finds_every_planted_attack_without_false_alerts() {
     let o = small(&[
-        "port_scan", "dns_tunnel", "dga_malware", "kerberos_brute_force", "kerberoasting", "psexec", "dcsync",
-        "zerologon", "ransomware", "arp_spoofing", "disguised_download", "sql_injection", "known_bad_address",
-        "slow_brute_force", "kerberoasting_aes",
+        "port_scan",
+        "dns_tunnel",
+        "dga_malware",
+        "kerberos_brute_force",
+        "kerberoasting",
+        "psexec",
+        "dcsync",
+        "zerologon",
+        "ransomware",
+        "arp_spoofing",
+        "disguised_download",
+        "sql_injection",
+        "known_bad_address",
+        "slow_brute_force",
+        "kerberoasting_aes",
     ]);
     let s = build(&o);
     let sc = score(&s.planted, &analyze(&s.packets, 2));

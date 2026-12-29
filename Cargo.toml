@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/packet", "crates/engine", "crates/lab", "crates/cli"]
+members = ["crates/packet", "crates/engine", "crates/lab", "crates/sensor", "crates/cli"]
 exclude = ["fuzz"]
 
 [workspace.package]
@@ -14,6 +14,7 @@ repository = "https://github.com/AshRiverTwT/undertow"
 undertow-packet = { path = "crates/packet" }
 undertow-engine = { path = "crates/engine" }
 undertow-lab = { path = "crates/lab" }
+undertow-sensor = { path = "crates/sensor" }
 aho-corasick = "1.1"
 regex = "1.13"
 aes = "0.9"

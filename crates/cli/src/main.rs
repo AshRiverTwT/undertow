@@ -1,6 +1,6 @@
 mod analyze;
-mod eve;
 mod lab;
+mod serve;
 mod setup;
 
 use clap::{Parser, Subcommand};
@@ -22,6 +22,8 @@ enum Command {
     Rules(setup::RulesArgs),
     /// Plant attacks in a simulated office network and measure what is detected
     Lab(lab::Args),
+    /// Capture live or replay a file, keep the results and serve the web console
+    Serve(serve::Args),
 }
 
 fn main() -> ExitCode {
@@ -29,6 +31,7 @@ fn main() -> ExitCode {
         Command::Analyze(a) => analyze::run(&a),
         Command::Rules(a) => setup::check_rules(&a),
         Command::Lab(a) => lab::run(&a),
+        Command::Serve(a) => serve::run(&a),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

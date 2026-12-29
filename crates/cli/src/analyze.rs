@@ -1,4 +1,3 @@
-use crate::eve::EveWriter;
 use crate::setup::EngineArgs;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -10,6 +9,7 @@ use undertow_engine::event::Event;
 use undertow_engine::incident::{Incident, Role};
 use undertow_engine::{Engine, Sink, Stats};
 use undertow_packet::CaptureReader;
+use undertow_sensor::eve::EveWriter;
 
 #[derive(clap::Args)]
 pub struct Args {
