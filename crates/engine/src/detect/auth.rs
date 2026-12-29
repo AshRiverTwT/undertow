@@ -14,11 +14,17 @@ const WINDOW: u64 = 600 * SEC;
 /// Services for which one client may ask for weakly encrypted tickets before it looks like
 /// collecting them.
 const ROAST_SERVICES: usize = 3;
+/// The same with strong encryption, which is slow to crack but still worth collecting.
+const ROAST_ANY: usize = 8;
+/// Guessing spread out to stay under lockout policies shows over a longer time.
+const SLOW_WINDOW: u64 = 3600 * SEC;
 const MAX_NAMES: usize = 2000;
 
 #[derive(Default)]
 struct Failures {
     times: Vec<Ts>,
+    slow: Vec<Ts>,
+    slow_reported: bool,
     /// Failures by account.
     users: BTreeMap<String, usize>,
     unknown: BTreeSet<String>,
@@ -27,6 +33,8 @@ struct Failures {
 #[derive(Default)]
 struct Tickets {
     services: BTreeMap<String, Ts>,
+    /// Services whose tickets came with strong encryption.
+    strong: BTreeMap<String, Ts>,
     /// Accounts asked for without proof of knowing the password.
     bare: BTreeMap<String, Ts>,
 }
@@ -122,8 +130,10 @@ impl Auth {
         if s.times.is_empty() {
             s.users.clear();
         }
+        s.slow.retain(|t| e.ts.since(*t) < SLOW_WINDOW);
         if s.times.len() < 100_000 {
             s.times.push(e.ts);
+            s.slow.push(e.ts);
         }
         if s.users.len() < MAX_NAMES || s.users.contains_key(user) {
             *s.users.entry(user.to_owned()).or_default() += 1;
@@ -169,7 +179,23 @@ impl Auth {
             } else {
                 x = x.with("accounts", sample(s.users.keys(), 8));
             }
+            s.slow_reported = true;
             out.push(x);
+        } else if s.slow.len() >= 2 * cfg.detect.brute_force_failures && !s.slow_reported {
+            s.slow_reported = true;
+            let k = s.slow.len();
+            out.push(
+                Finding::new("brute_force", Severity::Medium, Tactic::CredentialAccess, "T1110.001", f.src)
+                    .title(format!("Slow password guessing against {} over {over}", f.dst))
+                    .detail(format!(
+                        "{k} failed logons within an hour, but never many at once. Spacing the guesses out keeps \
+                         them under lockout thresholds."
+                    ))
+                    .key(over)
+                    .target(f.dst)
+                    .flow(f)
+                    .with("accounts", sample(s.users.keys(), 8)),
+            );
         }
     }
 
@@ -265,11 +291,38 @@ impl Auth {
         out: &mut Vec<Finding>,
     ) {
         // Computer accounts have long random passwords, which nobody can crack.
-        if etype != Some(RC4_HMAC) || service.starts_with("krbtgt") || service.ends_with('$') {
+        if service.starts_with("krbtgt") || service.ends_with('$') {
             return;
         }
         let t = self.tickets.get(f.src, e.ts);
         t.services.retain(|_, t| e.ts.since(*t) < WINDOW);
+        t.strong.retain(|_, t| e.ts.since(*t) < WINDOW);
+        if etype != Some(RC4_HMAC) {
+            if t.strong.len() >= MAX_NAMES || t.strong.insert(service.to_owned(), e.ts).is_some() {
+                return;
+            }
+            if t.strong.len() == ROAST_ANY {
+                out.push(
+                    Finding::new(
+                        "kerberoast",
+                        Severity::Medium,
+                        Tactic::CredentialAccess,
+                        "T1558.003",
+                        f.src,
+                    )
+                    .title(format!("{client} asked for tickets to many services at once"))
+                    .detail(format!(
+                        "Tickets for {ROAST_ANY} different services within ten minutes. People use a few \
+                             services; tools that collect tickets to crack ask for all of them."
+                    ))
+                    .target(f.dst)
+                    .flow(f)
+                    .with("account", client)
+                    .with("services", sample(t.strong.keys(), 8)),
+                );
+            }
+            return;
+        }
         if t.services.len() >= MAX_NAMES || t.services.insert(service.to_owned(), e.ts).is_some() {
             return;
         }

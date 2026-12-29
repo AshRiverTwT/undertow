@@ -1,10 +1,15 @@
 [package]
 name = "undertow-lab"
+description = "Synthetic office network with planted attacks, for measuring detection"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+undertow-packet.workspace = true
+undertow-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

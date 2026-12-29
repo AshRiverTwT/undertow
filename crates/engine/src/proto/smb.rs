@@ -331,8 +331,37 @@ pub mod build {
     fn wide(s: &str) -> Vec<u8> {
         s.encode_utf16().flat_map(u16::to_le_bytes).collect()
     }
+    /// A response, shaped as the command's response is when it succeeds.
     pub fn reply(cmd: u16, id: u64, tree: u32, status: u32) -> Vec<u8> {
-        frame(cmd, id, tree, status, true, &[9, 0, 0, 0, 0, 0, 0, 0])
+        let mut b = vec![0u8; 8];
+        b[0] = 9;
+        if status == 0 || status == super::MORE_PROCESSING {
+            match cmd {
+                1 => b[4] = 72,
+                3 => {
+                    b = vec![0; 16];
+                    b[0] = 16;
+                    b[2] = 1;
+                    b[12..16].copy_from_slice(&0x001f_01ffu32.to_le_bytes());
+                }
+                5 => {
+                    b = vec![0; 89];
+                    b[0] = 89;
+                    b[4] = 1;
+                    b[56] = 0x80;
+                    b[64..80].copy_from_slice(&id.to_le_bytes().repeat(2));
+                }
+                9 => {
+                    b = vec![0; 16];
+                    b[0] = 17;
+                }
+                17 => b = vec![2, 0],
+                _ => {}
+            }
+        } else {
+            b.push(0);
+        }
+        frame(cmd, id, tree, status, true, &b)
     }
     pub fn session_setup(id: u64, blob: &[u8]) -> Vec<u8> {
         let mut b = vec![25, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 88, 0];
@@ -352,6 +381,9 @@ pub mod build {
         let p = wide(path);
         let mut b = vec![0; 56];
         b[0] = 57;
+        b[4] = 2;
+        b[32] = 7;
+        b[36] = if write { 5 } else { 1 };
         b[24..28].copy_from_slice(&(if write { 0x0012_0196u32 } else { 0x0012_0089 }).to_le_bytes());
         b[44..46].copy_from_slice(&120u16.to_le_bytes());
         b[46..48].copy_from_slice(&(p.len() as u16).to_le_bytes());

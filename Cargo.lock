@@ -951,6 +951,7 @@ dependencies = [
  "serde",
  "serde_json",
  "undertow-engine",
+ "undertow-lab",
  "undertow-packet",
 ]
 
@@ -969,7 +970,6 @@ dependencies = [
  "proptest",
  "regex",
  "serde",
- "serde_json",
  "sha1",
  "sha2",
  "toml",
@@ -979,6 +979,12 @@ dependencies = [
 [[package]]
 name = "undertow-lab"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "undertow-engine",
+ "undertow-packet",
+]
 
 [[package]]
 name = "undertow-packet"

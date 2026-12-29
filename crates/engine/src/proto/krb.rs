@@ -125,7 +125,25 @@ impl Tcp {
 }
 
 fn int(v: i64) -> Vec<u8> {
-    tlv(INTEGER, &[v as u8])
+    // The shortest two's complement form.
+    let b = v.to_be_bytes();
+    let mut at = 0;
+    while at < 7 && ((b[at] == 0 && b[at + 1] & 0x80 == 0) || (b[at] == 0xff && b[at + 1] & 0x80 != 0)) {
+        at += 1;
+    }
+    tlv(INTEGER, &b[at..])
+}
+fn time() -> Vec<u8> {
+    tlv(0x18, b"20370913024805Z")
+}
+fn encrypted(etype: i64, len: usize) -> Vec<u8> {
+    seq(&[(0, int(etype)), (2, tlv(4, &vec![9; len]))])
+}
+fn ticket(realm: &[u8], service: &str, etype: i64) -> Vec<u8> {
+    tlv(
+        0x61,
+        &seq(&[(0, int(5)), (1, realm.to_vec()), (2, build_principal(service)), (3, encrypted(etype, 180))]),
+    )
 }
 fn seq(items: &[(u8, Vec<u8>)]) -> Vec<u8> {
     tlv(SEQUENCE, &items.iter().flat_map(|(n, v)| tlv(0xa0 | n, v)).collect::<Vec<_>>())
@@ -145,21 +163,39 @@ pub fn build(k: &Kerberos) -> Vec<u8> {
             if !k.client.is_empty() {
                 b.push((1, build_principal(&k.client)));
             }
-            b.extend([(2, realm), (3, build_principal(&k.service)), (8, tlv(SEQUENCE, &et))]);
+            b.extend([
+                (2, realm.clone()),
+                (3, build_principal(&k.service)),
+                (5, time()),
+                (7, int(0x1234_5678)),
+            ]);
+            b.push((8, tlv(SEQUENCE, &et)));
             let tgs = k.msg == KrbType::TgsReq;
             let mut f = vec![(1, int(5)), (2, int(if tgs { 12 } else { 10 }))];
-            if k.preauth {
-                f.push((3, tlv(SEQUENCE, &seq(&[(1, int(2)), (2, tlv(4, &[7; 44]))]))));
+            if tgs {
+                // The ticket-granting ticket, presented with an authenticator.
+                let ap = tlv(
+                    0x6e,
+                    &seq(&[
+                        (0, int(5)),
+                        (1, int(14)),
+                        (2, tlv(3, &[0, 0, 0, 0, 0])),
+                        (3, ticket(&realm, &format!("krbtgt/{}", k.realm), 18)),
+                        (4, encrypted(18, 100)),
+                    ]),
+                );
+                f.push((3, tlv(SEQUENCE, &seq(&[(1, int(1)), (2, tlv(4, &ap))]))));
+            } else if k.preauth {
+                let stamp = tlv(4, &encrypted(18, 44));
+                f.push((3, tlv(SEQUENCE, &seq(&[(1, int(2)), (2, stamp)]))));
             }
             f.push((4, seq(&b)));
             (if tgs { 0x6c } else { 0x6a }, f)
         }
         KrbType::AsRep | KrbType::TgsRep => {
-            let enc = seq(&[(0, int(k.ticket_etype.unwrap_or(18))), (2, tlv(4, &[9; 180]))]);
-            let ticket = tlv(
-                0x61,
-                &seq(&[(0, int(5)), (1, realm.clone()), (2, build_principal(&k.service)), (3, enc.clone())]),
-            );
+            let etype = k.ticket_etype.unwrap_or(18);
+            let enc = encrypted(etype, 180);
+            let ticket = ticket(&realm, &k.service, etype);
             let tgs = k.msg == KrbType::TgsRep;
             let n = if tgs { 13 } else { 11 };
             let f = vec![
@@ -173,7 +209,8 @@ pub fn build(k: &Kerberos) -> Vec<u8> {
             (if tgs { 0x6d } else { 0x6b }, f)
         }
         KrbType::Error => {
-            let mut f = vec![(0, int(5)), (1, int(30)), (6, int(k.error.unwrap_or(60)))];
+            let mut f =
+                vec![(0, int(5)), (1, int(30)), (4, time()), (5, int(0)), (6, int(k.error.unwrap_or(60)))];
             if !k.client.is_empty() {
                 f.push((8, build_principal(&k.client)));
             }
@@ -205,7 +242,10 @@ mod tests {
     #[test]
     fn round_trips() {
         let q = parse(&build(&sample(KrbType::TgsReq))).unwrap();
-        assert_eq!((q.service.as_str(), &q.etypes[..], q.preauth), ("MSSQLSvc/db1", &[18, 23][..], true));
+        // A ticket request carries a ticket, not proof of the password.
+        assert_eq!((q.service.as_str(), &q.etypes[..], q.preauth), ("MSSQLSvc/db1", &[18, 23][..], false));
+        let a = parse(&build(&sample(KrbType::AsReq))).unwrap();
+        assert_eq!((a.client.as_str(), a.realm.as_str(), a.preauth), ("ana", "CORP.LOCAL", true));
         let r = parse(&build(&sample(KrbType::TgsRep))).unwrap();
         assert_eq!((r.client.as_str(), r.ticket_etype), ("ana", Some(23)));
         let e = parse(&build(&sample(KrbType::Error))).unwrap();

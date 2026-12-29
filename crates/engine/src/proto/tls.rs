@@ -382,6 +382,26 @@ pub fn build_client_hello(h: &ClientHello, random: [u8; 32]) -> Vec<u8> {
                 }
                 v16(&mut body, &l);
             }
+            // Typical contents of the other extensions that browsers send.
+            5 => body.extend([1, 0, 0, 0, 0]),
+            27 => body.extend([2, 0, 2]),
+            28 => body.extend([0x40, 1]),
+            34 => {
+                let algs = list(&[0x0403, 0x0503, 0x0603, 0x0203]);
+                v16(&mut body, &algs);
+            }
+            45 => body.extend([1, 1]),
+            51 => {
+                let mut share = 29u16.to_be_bytes().to_vec();
+                v16(&mut share, &random);
+                v16(&mut body, &share);
+            }
+            17513 => {
+                let mut l = vec![2];
+                l.extend(b"h2");
+                v16(&mut body, &l);
+            }
+            65281 => body.push(0),
             _ => {}
         }
         exts.extend(e.to_be_bytes());
