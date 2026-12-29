@@ -37,7 +37,9 @@ Suricata. Results don't depend on the number of threads; a test checks this.
 
 ## Run it on Windows
 
-1. Download `undertow-windows-x64.exe` from the [latest release](https://github.com/AshRiverTwT/undertow/releases/latest).
+1. Download `undertow-windows-x64.exe` from the [latest release](https://github.com/AshRiverTwT/undertow/releases/latest),
+   or the `undertow-windows` file of the latest successful run on the [Actions tab](https://github.com/AshRiverTwT/undertow/actions/workflows/ci.yml)
+   (unzip it; that copy is already called `undertow.exe`, so skip step 2).
    Windows may warn that the program is unrecognised, because it isn't signed. Choose *More info*,
    then *Run anyway*.
 2. Open PowerShell in the folder you downloaded it to, and rename it:
