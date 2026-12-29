@@ -40,6 +40,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --release --workspace
+      - run: cargo build --release
       - run: ./target/release/undertow.exe lab --seeds 2 --check
       - uses: actions/upload-artifact@v4
         with:
