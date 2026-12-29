@@ -53,7 +53,11 @@ impl Parser {
                 let line: Vec<u8> = s.buf.drain(..=nl).collect();
                 if line.starts_with(b"SSH-") {
                     let t = Some(clean(line.trim_ascii_end(), 255));
-                    if server { self.info.server = t } else { self.info.client = t }
+                    if server {
+                        self.info.server = t
+                    } else {
+                        self.info.client = t
+                    }
                     s.banner = true;
                     break;
                 }
@@ -71,7 +75,11 @@ impl Parser {
         }
         if let Some(body) = c.take(len - 1) {
             let h = fingerprint(&body[..body.len().saturating_sub(pad.into())], server);
-            if server { self.info.hassh_server = h } else { self.info.hassh = h }
+            if server {
+                self.info.hassh_server = h
+            } else {
+                self.info.hassh = h
+            }
             s.done = true;
             s.buf = Vec::new();
         }

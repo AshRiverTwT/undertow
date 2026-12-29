@@ -67,13 +67,24 @@ impl Sink for Collect {
     }
 }
 
-/// Feeds a whole file to the engine.
+/// Feeds a whole file to the engine. A file that is damaged part of the way through is used up
+/// to the damage, as Wireshark does.
 pub fn feed(engine: &mut Engine, file: &Path) -> Result<(), String> {
     let at = |e: std::io::Error| format!("{}: {e}", file.display());
     let f = File::open(file).map_err(at)?;
     let mut r = CaptureReader::new(BufReader::with_capacity(1 << 20, f)).map_err(at)?;
-    while engine.push_with(|buf| r.next_into(buf).map(|r| r.map(|r| (r.ts, r.link)))).map_err(at)? {}
-    Ok(())
+    let mut n = 0u64;
+    loop {
+        match engine.push_with(|buf| r.next_into(buf).map(|r| r.map(|r| (r.ts, r.link)))) {
+            Ok(true) => n += 1,
+            Ok(false) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+                eprintln!("undertow: {}: {e}. Only the {n} packets before it were read", file.display());
+                return Ok(());
+            }
+            Err(e) => return Err(at(e)),
+        }
+    }
 }
 
 pub fn run(a: &Args) -> Result<(), String> {

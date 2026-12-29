@@ -268,7 +268,7 @@ mod tests {
             Chunk::Data { data, window, base } => {
                 out.extend(data);
                 assert!(window.ends_with(data) && base + window.len() as u64 == out.len() as u64 || base > 0);
-            },
+            }
             Chunk::Gap(n) => out.extend(std::iter::repeat_n(b'?', n.min(1000) as usize)),
         };
         for (o, d) in segs {

@@ -33,13 +33,17 @@ impl Web {
             Body::Http(h) if cfg.is_home(f.src) => program_download(f, h, outbound, out),
             Body::Tls(t) if outbound => self.tls(e, f, t, out),
             Body::Ssh(_) if outbound && f.dport == 443 => out.push(
-                Finding::new("protocol_mismatch", Severity::Medium, Tactic::CommandAndControl, "T1571", f.src)
-                    .title(format!("SSH to {} on the port for web traffic", f.dst))
-                    .detail(
-                        "Firewalls usually let port 443 out. SSH on it is a common way to tunnel past them.",
-                    )
-                    .target(f.dst)
-                    .flow(f),
+                Finding::new(
+                    "protocol_mismatch",
+                    Severity::Medium,
+                    Tactic::CommandAndControl,
+                    "T1571",
+                    f.src,
+                )
+                .title(format!("SSH to {} on the port for web traffic", f.dst))
+                .detail("Firewalls usually let port 443 out. SSH on it is a common way to tunnel past them.")
+                .target(f.dst)
+                .flow(f),
             ),
             _ => {}
         }
@@ -68,14 +72,20 @@ impl Web {
         }
         d.odd_tls = true;
         out.push(
-            Finding::new("improvised_tls_server", Severity::Medium, Tactic::CommandAndControl, "T1573", f.src)
-                .title(format!("Encrypted connection to an improvised server at {}:{}", f.dst, f.dport))
-                .detail(format!("Taken together, these are typical of attack tools: {}.", why.join(", ")))
-                .target(f.dst)
-                .flow(f)
-                .with("certificate subject", if c.subject.is_empty() { "(empty)" } else { &c.subject })
-                .with("JA4", t.ja4.as_deref().unwrap_or("none"))
-                .with("JA3S", t.ja3s.as_deref().unwrap_or("none")),
+            Finding::new(
+                "improvised_tls_server",
+                Severity::Medium,
+                Tactic::CommandAndControl,
+                "T1573",
+                f.src,
+            )
+            .title(format!("Encrypted connection to an improvised server at {}:{}", f.dst, f.dport))
+            .detail(format!("Taken together, these are typical of attack tools: {}.", why.join(", ")))
+            .target(f.dst)
+            .flow(f)
+            .with("certificate subject", if c.subject.is_empty() { "(empty)" } else { &c.subject })
+            .with("JA4", t.ja4.as_deref().unwrap_or("none"))
+            .with("JA3S", t.ja3s.as_deref().unwrap_or("none")),
         );
     }
 }

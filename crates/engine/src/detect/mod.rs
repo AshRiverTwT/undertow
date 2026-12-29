@@ -76,7 +76,13 @@ pub struct Finding {
 }
 
 impl Finding {
-    pub fn new(kind: &'static str, severity: Severity, tactic: Tactic, technique: &str, actor: IpAddr) -> Self {
+    pub fn new(
+        kind: &'static str,
+        severity: Severity,
+        tactic: Tactic,
+        technique: &str,
+        actor: IpAddr,
+    ) -> Self {
         Self {
             kind,
             title: String::new(),
@@ -214,8 +220,7 @@ impl Analyst {
             }
         } else {
             let cfg = &self.cfg;
-            let trusted =
-                e.flow.is_some_and(|f| cfg.trusted_scanners.iter().any(|n| n.contains(f.src)));
+            let trusted = e.flow.is_some_and(|f| cfg.trusted_scanners.iter().any(|n| n.contains(f.src)));
             if !trusted {
                 self.scan.event(cfg, e, &mut found);
                 self.beacon.event(cfg, e, &mut found);
@@ -315,17 +320,13 @@ fn rule_finding(r: &Rule, src: IpAddr, dst: IpAddr, f: &FlowKey, cfg: &Config) -
         _ => Severity::Low,
     };
     let where_from = if cfg.is_home(src) { "a protected host" } else { "outside" };
-    Finding {
-        technique,
-        sid: Some(r.sid),
-        ..Finding::new("rule", severity, tactic, "", src)
-    }
-    .title(r.msg.clone())
-    .detail(format!("Traffic from {where_from} matched signature {} (revision {}).", r.sid, r.rev))
-    .target(dst)
-    .flow(f)
-    .with("class", if r.classtype.is_empty() { "none" } else { &r.classtype })
-    .with("reference", r.references.first().map_or("none", |s| s.as_str()))
+    Finding { technique, sid: Some(r.sid), ..Finding::new("rule", severity, tactic, "", src) }
+        .title(r.msg.clone())
+        .detail(format!("Traffic from {where_from} matched signature {} (revision {}).", r.sid, r.rev))
+        .target(dst)
+        .flow(f)
+        .with("class", if r.classtype.is_empty() { "none" } else { &r.classtype })
+        .with("reference", r.references.first().map_or("none", |s| s.as_str()))
 }
 
 fn tactic_by_name(n: &str) -> Option<Tactic> {

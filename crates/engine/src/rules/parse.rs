@@ -4,7 +4,9 @@
 //! ignoring the unknown part would make it match too much, or never, without anyone noticing.
 
 use super::expr;
-use super::{Buf, Cmp, Content, Matcher, Num, PacketCheck, Relevance, Rule, Threshold, ThresholdKind, Transform};
+use super::{
+    Buf, Cmp, Content, Matcher, Num, PacketCheck, Relevance, Rule, Threshold, ThresholdKind, Transform,
+};
 use crate::event::Dir;
 use regex::bytes::RegexBuilder;
 use std::collections::HashMap;
@@ -156,7 +158,8 @@ fn legacy_buffer(k: &str) -> Option<Buf> {
         "http_method" => Buf::HttpMethod,
         "http_uri" => Buf::HttpUri,
         "http_raw_uri" => Buf::HttpUriRaw,
-        "http_header" | "http_raw_header" => Buf::HttpHeader,
+        "http_header" => Buf::HttpHeader,
+        "http_raw_header" => Buf::HttpHeaderRaw,
         "http_cookie" => Buf::HttpCookie,
         "http_user_agent" => Buf::HttpUserAgent,
         "http_host" | "http_raw_host" => Buf::HttpHost,
@@ -174,7 +177,8 @@ fn sticky_buffer(k: &str) -> Option<Buf> {
         "http.method" => Buf::HttpMethod,
         "http.uri" => Buf::HttpUri,
         "http.uri.raw" => Buf::HttpUriRaw,
-        "http.header" | "http.header.raw" => Buf::HttpHeader,
+        "http.header" => Buf::HttpHeader,
+        "http.header.raw" => Buf::HttpHeaderRaw,
         "http.cookie" => Buf::HttpCookie,
         "http.user_agent" => Buf::HttpUserAgent,
         "http.host" | "http.host.raw" => Buf::HttpHost,
@@ -218,7 +222,8 @@ fn cmp(s: &str) -> Res<Cmp> {
     if let Some((a, b)) = s.split_once("<>") {
         return Ok(Cmp::Between(n(a)?, n(b)?));
     }
-    for (p, f) in [(">=", Cmp::Ge as fn(u64) -> Cmp), ("<=", Cmp::Le), (">", Cmp::Gt), ("<", Cmp::Lt), ("!", Cmp::Ne)]
+    for (p, f) in
+        [(">=", Cmp::Ge as fn(u64) -> Cmp), ("<=", Cmp::Le), (">", Cmp::Gt), ("<", Cmp::Lt), ("!", Cmp::Ne)]
     {
         if let Some(r) = s.strip_prefix(p) {
             return n(r).map(f);
@@ -722,15 +727,41 @@ fn finish(b: Builder) -> Res<Rule> {
 /// Priorities from the classification file that ships with Snort and Suricata.
 fn class_priority(c: &str) -> u8 {
     match c {
-        "attempted-admin" | "attempted-user" | "successful-admin" | "successful-user" | "trojan-activity"
-        | "unsuccessful-user" | "web-application-attack" | "shellcode-detect" | "command-and-control"
-        | "domain-c2" | "credential-theft" | "exploit-kit" | "targeted-activity"
-        | "inappropriate-content" | "policy-violation" | "social-engineering" | "coin-mining" => 1,
-        "attempted-dos" | "attempted-recon" | "bad-unknown" | "default-login-attempt" | "denial-of-service"
-        | "misc-attack" | "non-standard-protocol" | "rpc-portmap-decode" | "successful-dos"
-        | "successful-recon-largescale" | "successful-recon-limited" | "suspicious-filename-detect"
-        | "suspicious-login" | "system-call-detect" | "unusual-client-port-connection"
-        | "web-application-activity" | "pup-activity" | "external-ip-check" => 2,
+        "attempted-admin"
+        | "attempted-user"
+        | "successful-admin"
+        | "successful-user"
+        | "trojan-activity"
+        | "unsuccessful-user"
+        | "web-application-attack"
+        | "shellcode-detect"
+        | "command-and-control"
+        | "domain-c2"
+        | "credential-theft"
+        | "exploit-kit"
+        | "targeted-activity"
+        | "inappropriate-content"
+        | "policy-violation"
+        | "social-engineering"
+        | "coin-mining" => 1,
+        "attempted-dos"
+        | "attempted-recon"
+        | "bad-unknown"
+        | "default-login-attempt"
+        | "denial-of-service"
+        | "misc-attack"
+        | "non-standard-protocol"
+        | "rpc-portmap-decode"
+        | "successful-dos"
+        | "successful-recon-largescale"
+        | "successful-recon-limited"
+        | "suspicious-filename-detect"
+        | "suspicious-login"
+        | "system-call-detect"
+        | "unusual-client-port-connection"
+        | "web-application-activity"
+        | "pup-activity"
+        | "external-ip-check" => 2,
         _ => 3,
     }
 }

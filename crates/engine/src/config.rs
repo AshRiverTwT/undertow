@@ -19,6 +19,12 @@ pub struct Config {
     /// Variables for rule files, such as `HTTP_PORTS`.
     pub vars: HashMap<String, String>,
     pub checksums: Checksums,
+    /// Follow TCP connections whose start was not captured. A sensor that starts late, or sees
+    /// only one direction, needs this. Suricata's default is not to.
+    pub midstream: bool,
+    /// Bytes of each HTTP body kept for rules. Suricata's default is 100 KB.
+    pub http_request_body_limit: usize,
+    pub http_response_body_limit: usize,
     /// How overlapping TCP segments are resolved, by receiving host. The first match counts.
     pub overlap: Vec<Overlap>,
     pub max_flows: usize,
@@ -93,6 +99,9 @@ impl Default for Config {
             domain_controllers: Vec::new(),
             vars: HashMap::new(),
             checksums: Checksums::Auto,
+            midstream: true,
+            http_request_body_limit: 100 * 1024,
+            http_response_body_limit: 100 * 1024,
             overlap: Vec::new(),
             max_flows: 500_000,
             indicators: Intel::default(),

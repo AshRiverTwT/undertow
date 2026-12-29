@@ -951,7 +951,6 @@ dependencies = [
  "serde",
  "serde_json",
  "undertow-engine",
- "undertow-lab",
  "undertow-packet",
 ]
 

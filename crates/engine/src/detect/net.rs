@@ -111,16 +111,22 @@ impl NetWatch {
                 let actor = *m.first().unwrap_or(&ip);
                 let gratuitous = ip == target || op == 2;
                 out.push(
-                    Finding::new("arp_spoofing", Severity::High, Tactic::CredentialAccess, "T1557.002", actor)
-                        .title(format!("{actor} is pretending to be {ip}"))
-                        .detail(format!(
-                            "Its network card ({mac}) announced itself as {ip}, which belonged to {old} moments \
+                    Finding::new(
+                        "arp_spoofing",
+                        Severity::High,
+                        Tactic::CredentialAccess,
+                        "T1557.002",
+                        actor,
+                    )
+                    .title(format!("{actor} is pretending to be {ip}"))
+                    .detail(format!(
+                        "Its network card ({mac}) announced itself as {ip}, which belonged to {old} moments \
                              ago. Traffic for {ip} now passes through it."
-                        ))
-                        .key(ip.to_string())
-                        .target(ip)
-                        .with("also owns", sample(m.iter(), 4))
-                        .with("unrequested", gratuitous),
+                    ))
+                    .key(ip.to_string())
+                    .target(ip)
+                    .with("also owns", sample(m.iter(), 4))
+                    .with("unrequested", gratuitous),
                 );
                 // Do not learn the forged address as the attacker's own.
                 return;

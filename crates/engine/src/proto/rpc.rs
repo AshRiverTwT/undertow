@@ -19,7 +19,15 @@ const INTERFACES: &[Interface] = &[
     (
         "367abb81-9844-35f1-ad32-98f038001003",
         "svcctl",
-        &[(12, "CreateServiceW"), (24, "CreateServiceA"), (19, "StartServiceW"), (31, "StartServiceA"), (44, "CreateServiceWOW64A"), (45, "CreateServiceWOW64W"), (2, "DeleteService")],
+        &[
+            (12, "CreateServiceW"),
+            (24, "CreateServiceA"),
+            (19, "StartServiceW"),
+            (31, "StartServiceA"),
+            (44, "CreateServiceWOW64A"),
+            (45, "CreateServiceWOW64W"),
+            (2, "DeleteService"),
+        ],
     ),
     (
         "e3514235-4b06-11d1-ab04-00c04fc2dcd2",
@@ -29,7 +37,12 @@ const INTERFACES: &[Interface] = &[
     (
         "12345678-1234-abcd-ef00-01234567cffb",
         "netlogon",
-        &[(4, "NetrServerReqChallenge"), (15, "NetrServerAuthenticate2"), (26, "NetrServerAuthenticate3"), (30, "NetrServerPasswordSet2")],
+        &[
+            (4, "NetrServerReqChallenge"),
+            (15, "NetrServerAuthenticate2"),
+            (26, "NetrServerAuthenticate3"),
+            (30, "NetrServerPasswordSet2"),
+        ],
     ),
     (
         "86d35949-83c9-4044-b424-db363231fd0c",
@@ -40,14 +53,17 @@ const INTERFACES: &[Interface] = &[
     (
         "12345778-1234-abcd-ef00-0123456789ac",
         "samr",
-        &[(13, "SamrEnumerateUsersInDomain"), (25, "SamrGetMembersInGroup"), (33, "SamrGetMembersInAlias"), (38, "SamrChangePasswordUser"), (50, "SamrCreateUser2InDomain"), (58, "SamrSetInformationUser2")],
+        &[
+            (13, "SamrEnumerateUsersInDomain"),
+            (25, "SamrGetMembersInGroup"),
+            (33, "SamrGetMembersInAlias"),
+            (38, "SamrChangePasswordUser"),
+            (50, "SamrCreateUser2InDomain"),
+            (58, "SamrSetInformationUser2"),
+        ],
     ),
     ("12345778-1234-abcd-ef00-0123456789ab", "lsarpc", &[]),
-    (
-        "4b324fc8-1670-01d3-1278-5a47bf6ee188",
-        "srvsvc",
-        &[(12, "NetrSessionEnum"), (15, "NetrShareEnum")],
-    ),
+    ("4b324fc8-1670-01d3-1278-5a47bf6ee188", "srvsvc", &[(12, "NetrSessionEnum"), (15, "NetrShareEnum")]),
     ("6bffd098-a112-3610-9833-46c3f87e345a", "wkssvc", &[(2, "NetrWkstaUserEnum")]),
     (
         "338cd001-2244-31f1-aaaa-900038001003",
@@ -70,7 +86,11 @@ const INTERFACES: &[Interface] = &[
         "efsrpc",
         &[(0, "EfsRpcOpenFileRaw"), (4, "EfsRpcEncryptFileSrv"), (5, "EfsRpcDecryptFileSrv")],
     ),
-    ("4fc742e0-4a10-11cf-8273-00aa004ae673", "dfsnm", &[(12, "NetrDfsAddStdRoot"), (13, "NetrDfsRemoveStdRoot")]),
+    (
+        "4fc742e0-4a10-11cf-8273-00aa004ae673",
+        "dfsnm",
+        &[(12, "NetrDfsAddStdRoot"), (13, "NetrDfsRemoveStdRoot")],
+    ),
     ("9556dc99-828c-11cf-a37e-00aa003240c7", "IWbemServices", &[(24, "ExecMethod"), (20, "ExecQuery")]),
     ("000001a0-0000-0000-c000-000000000046", "IRemoteSCMActivator", &[(4, "RemoteCreateInstance")]),
     ("4d9f4ab8-7d1c-11cf-861e-0020af6e7c57", "IRemoteActivation", &[(0, "RemoteActivation")]),
@@ -159,8 +179,7 @@ impl Parser {
                 let interface = self.contexts.get(&ctx)?.clone();
                 let known = INTERFACES.iter().find(|i| i.0 == interface);
                 let name = known.map_or("", |i| i.1);
-                let operation =
-                    known.and_then(|i| i.2.iter().find(|o| o.0 == opnum)).map_or("", |o| o.1);
+                let operation = known.and_then(|i| i.2.iter().find(|o| o.0 == opnum)).map_or("", |o| o.1);
                 // The client credential comes just before the last field, which is four bytes.
                 let stub = c.rest();
                 let zero_credential = name == "netlogon"
@@ -198,7 +217,9 @@ pub fn build_bind(name: &str) -> Vec<u8> {
     let mut b = vec![0xb8, 0x10, 0xb8, 0x10, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
     b.extend(h);
     b.extend([1, 0, 0, 0]);
-    b.extend([4, 0x5d, 0x88, 0x8a, 0xeb, 0x1c, 0xc9, 0x11, 0x9f, 0xe8, 8, 0, 0x2b, 0x10, 0x48, 0x60, 2, 0, 0, 0]);
+    b.extend([
+        4, 0x5d, 0x88, 0x8a, 0xeb, 0x1c, 0xc9, 0x11, 0x9f, 0xe8, 8, 0, 0x2b, 0x10, 0x48, 0x60, 2, 0, 0, 0,
+    ]);
     header(11, &b)
 }
 

@@ -191,6 +191,10 @@ impl Engine {
     }
 
     fn assign(&mut self, index: u64, ts: Ts, meta: Meta, at: (usize, usize)) {
+        if meta.l4_malformed {
+            self.stats.malformed += 1;
+            self.note(index, ts, None, AnomalyKind::MalformedPacket);
+        }
         if meta.bad_checksum {
             self.stats.bad_checksums += 1;
         }

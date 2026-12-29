@@ -275,7 +275,10 @@ mod tests {
         c.flush(&mut out);
         let Report::Incident(i) = &out[0] else { panic!() };
         assert_eq!(i.hosts[&"10.0.0.9".parse::<IpAddr>().unwrap()], Role::Suspect);
-        assert_eq!((i.severity, i.title.as_str()), (Critical, "Intrusion across 2 hosts, reaching command and control"));
+        assert_eq!(
+            (i.severity, i.title.as_str()),
+            (Critical, "Intrusion across 2 hosts, reaching command and control")
+        );
     }
 
     #[test]
@@ -288,7 +291,9 @@ mod tests {
         assert_eq!(c.add(&alert(3, High, LateralMovement, "10.0.0.1", "10.0.0.2"), &cfg), Some(1));
         let mut out = Vec::new();
         c.flush(&mut out);
-        assert!(out.iter().any(|r| matches!(r, Report::Incident(i) if i.id == 2 && i.merged_into == Some(1))));
+        assert!(
+            out.iter().any(|r| matches!(r, Report::Incident(i) if i.id == 2 && i.merged_into == Some(1)))
+        );
     }
 
     #[test]

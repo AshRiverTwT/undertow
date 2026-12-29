@@ -39,7 +39,8 @@ pub fn gibberish(domain: &str) -> f64 {
 /// Names that never leave the local network, or are only looked up by machinery.
 pub fn is_infrastructure(name: &str) -> bool {
     let tld = name.rsplit('.').next().unwrap_or("");
-    matches!(tld, "arpa" | "local" | "lan" | "internal" | "localdomain" | "home" | "corp") || !name.contains('.')
+    matches!(tld, "arpa" | "local" | "lan" | "internal" | "localdomain" | "home" | "corp")
+        || !name.contains('.')
 }
 
 #[cfg(test)]

@@ -133,19 +133,27 @@ impl Auth {
         if users >= cfg.detect.spray_accounts && per_user < 4.0 {
             if users == cfg.detect.spray_accounts || users % 50 == 0 {
                 out.push(
-                    Finding::new("password_spray", Severity::High, Tactic::CredentialAccess, "T1110.003", f.src)
-                        .title(format!("{} is trying passwords on many accounts over {over}", f.src))
-                        .detail(format!(
-                            "{n} failed logons for {users} accounts within ten minutes. Few tries per account \
+                    Finding::new(
+                        "password_spray",
+                        Severity::High,
+                        Tactic::CredentialAccess,
+                        "T1110.003",
+                        f.src,
+                    )
+                    .title(format!("{} is trying passwords on many accounts over {over}", f.src))
+                    .detail(format!(
+                        "{n} failed logons for {users} accounts within ten minutes. Few tries per account \
                              avoid lockouts, which is the point of this method."
-                        ))
-                        .key(over)
-                        .target(f.dst)
-                        .flow(f)
-                        .with("accounts", sample(s.users.keys(), 8)),
+                    ))
+                    .key(over)
+                    .target(f.dst)
+                    .flow(f)
+                    .with("accounts", sample(s.users.keys(), 8)),
                 );
             }
-        } else if n >= cfg.detect.brute_force_failures && (n == cfg.detect.brute_force_failures || n % 100 == 0) {
+        } else if n >= cfg.detect.brute_force_failures
+            && (n == cfg.detect.brute_force_failures || n % 100 == 0)
+        {
             let severity = if cfg.is_home(f.src) { Severity::High } else { Severity::Medium };
             let mut x = Finding::new("brute_force", severity, Tactic::CredentialAccess, "T1110.001", f.src)
                 .title(format!("Password guessing against {} over {over}", f.dst))

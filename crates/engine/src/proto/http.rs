@@ -1,21 +1,41 @@
 //! HTTP/1.x.
 //!
-//! Bodies are kept up to [`BODY_MAX`] bytes for inspection and only counted beyond that, so a
-//! large download costs no memory.
+//! Bodies are kept up to a limit for inspection and only counted beyond that, so a large
+//! download costs no memory.
 
 use crate::event::{Dir, Http, clean};
 use std::collections::VecDeque;
 use std::io::Read;
 
-pub const BODY_MAX: usize = 64 * 1024;
 const HEAD_MAX: usize = 64 * 1024;
 const INFLATED_MAX: u64 = 256 * 1024;
 const PIPELINE_MAX: usize = 256;
 
 const METHODS: [&str; 24] = [
-    "GET", "POST", "HEAD", "PUT", "DELETE", "OPTIONS", "CONNECT", "PATCH", "TRACE", "PROPFIND", "PROPPATCH",
-    "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK", "SEARCH", "REPORT", "DEBUG", "TRACK", "SUBSCRIBE", "NOTIFY",
-    "M-SEARCH", "INVOKE",
+    "GET",
+    "POST",
+    "HEAD",
+    "PUT",
+    "DELETE",
+    "OPTIONS",
+    "CONNECT",
+    "PATCH",
+    "TRACE",
+    "PROPFIND",
+    "PROPPATCH",
+    "MKCOL",
+    "COPY",
+    "MOVE",
+    "LOCK",
+    "UNLOCK",
+    "SEARCH",
+    "REPORT",
+    "DEBUG",
+    "TRACK",
+    "SUBSCRIBE",
+    "NOTIFY",
+    "M-SEARCH",
+    "INVOKE",
 ];
 
 /// Whether `d` is the beginning of a request. `None` means that more bytes are needed.
@@ -40,6 +60,8 @@ pub struct Message {
     pub status: Vec<u8>,
     pub reason: Vec<u8>,
     pub headers: Vec<(Vec<u8>, Vec<u8>)>,
+    /// Header lines exactly as sent, with their line endings.
+    pub raw_headers: Vec<u8>,
     pub body: Vec<u8>,
     pub body_len: u64,
 }
@@ -65,9 +87,12 @@ impl Message {
     pub fn cookie(&self) -> Option<&[u8]> {
         self.header("cookie").or_else(|| self.header("set-cookie"))
     }
-    /// The host without a port, in lower case.
+    /// The host without a port, in lower case. A CONNECT request without a Host header names
+    /// its destination in the request line instead.
     pub fn host(&self) -> Vec<u8> {
-        let mut h = self.header("host").unwrap_or(b"").to_ascii_lowercase();
+        let connect = self.method == b"CONNECT";
+        let given = self.header("host").or(if connect { Some(&self.uri_raw[..]) } else { None });
+        let mut h = given.unwrap_or(b"").to_ascii_lowercase();
         if !h.starts_with(b"[")
             && let Some(i) = h.iter().rposition(|b| *b == b':')
         {
@@ -198,6 +223,7 @@ struct Side {
     state: State,
     buf: Vec<u8>,
     msg: Message,
+    limit: usize,
 }
 
 pub enum Out {
@@ -217,6 +243,20 @@ pub struct Parser {
 }
 
 impl Parser {
+    /// Keeps up to this many bytes of request and response bodies.
+    pub fn new(limits: [usize; 2]) -> Self {
+        let mut p = Self::default();
+        p.side[0].limit = limits[0];
+        p.side[1].limit = limits[1];
+        p
+    }
+
+    /// The client sends something that is not HTTP, but the server answers in HTTP. Skip to the
+    /// next request.
+    pub fn client_lost(&mut self) {
+        self.side[0].state = State::Lost;
+    }
+
     /// Returns `None` if this is not HTTP after all.
     pub fn data(&mut self, dir: Dir, data: &[u8], out: &mut Vec<Out>) -> Option<()> {
         let mut data = data;
@@ -294,9 +334,16 @@ impl Parser {
 
     pub fn finish(&mut self, out: &mut Vec<Out>) {
         for dir in [Dir::ToServer, Dir::ToClient] {
+            // Headers cut off by the end of the connection still count: an attacker can close
+            // early on purpose.
             if matches!(
                 self.side[dir.index()].state,
-                State::Length(_) | State::UntilClose | State::Chunk(_) | State::ChunkSize | State::ChunkEnd
+                State::Headers
+                    | State::Length(_)
+                    | State::UntilClose
+                    | State::Chunk(_)
+                    | State::ChunkSize
+                    | State::ChunkEnd
             ) {
                 self.complete(dir, out);
             }
@@ -321,6 +368,10 @@ impl Parser {
             }
             State::Headers if line.is_empty() => return self.headers_done(dir, out),
             State::Headers => {
+                if s.msg.raw_headers.len() < HEAD_MAX {
+                    s.msg.raw_headers.extend(&line);
+                    s.msg.raw_headers.extend(b"\r\n");
+                }
                 // A folded line continues the header before it.
                 if matches!(line[0], b' ' | b'\t')
                     && let Some((_, v)) = s.msg.headers.last_mut()
@@ -385,8 +436,8 @@ impl Parser {
                 }
                 self.waiting.push_back(Box::new(Http {
                     method: clean(&m.method, 32),
-                    uri: clean(&m.uri_raw, 2048),
                     host: clean(&m.host(), 255),
+                    uri: clean(&m.uri_raw, 2048),
                     user_agent: m.text("user-agent", 512),
                     version: clean(&m.version, 16),
                     request_type: m.text("content-type", 128),
@@ -412,7 +463,7 @@ impl Parser {
 impl Side {
     fn keep(&mut self, d: &[u8]) {
         self.msg.body_len += d.len() as u64;
-        let room = BODY_MAX.saturating_sub(self.msg.body.len()).min(d.len());
+        let room = self.limit.saturating_sub(self.msg.body.len()).min(d.len());
         self.msg.body.extend(&d[..room]);
     }
 }
@@ -482,7 +533,7 @@ mod tests {
     use std::io::Write;
 
     fn run(req: &[u8], resp: &[u8], step: usize) -> Vec<Out> {
-        let mut p = Parser::default();
+        let mut p = Parser::new([1000; 2]);
         let mut out = Vec::new();
         for c in req.chunks(step) {
             p.data(Dir::ToServer, c, &mut out).unwrap();
@@ -504,7 +555,8 @@ mod tests {
         let gz = gz.finish().unwrap();
         let req = b"GET /a HTTP/1.1\r\nHost: Ex.com:80\r\nAuthorization: Basic dXNlcjpwYXNz\r\n\r\n\
                     POST /b HTTP/1.1\r\nHost: ex.com\r\nContent-Length: 3\r\n\r\nxyz";
-        let mut resp = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Encoding: gzip\r\n\r\n".to_vec();
+        let mut resp =
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Encoding: gzip\r\n\r\n".to_vec();
         for c in gz.chunks(9) {
             resp.extend(format!("{:x}\r\n", c.len()).bytes());
             resp.extend(c);

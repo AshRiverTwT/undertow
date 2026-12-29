@@ -88,8 +88,10 @@ fn numbers_from_the_traffic() {
 
 #[test]
 fn stream_windows_keep_absolute_positions() {
-    let s = compile(&[r#"alert tcp any any -> any any (content:"evil"; offset:0; depth:4; sid:1;)"#,
-                      r#"alert tcp any any -> any any (content:"split"; sid:2;)"#]);
+    let s = compile(&[
+        r#"alert tcp any any -> any any (content:"evil"; offset:0; depth:4; sid:1;)"#,
+        r#"alert tcp any any -> any any (content:"split"; sid:2;)"#,
+    ]);
     let run = |data: &[u8], w: (&[u8], u64)| {
         with_ctx("", Dir::ToServer, &mut Vec::new(), |cx| s.inspect_payload(cx, None, data, Some(w)))
     };
@@ -106,12 +108,14 @@ fn flowbits_carry_state_between_messages() {
         r#"alert tcp any any -> any any (content:"one"; flowbits:set,seen; flowbits:noalert; sid:3;)"#,
     ]);
     let mut bits = Vec::new();
-    let mut run = |d: &[u8]| {
-        with_ctx("", Dir::ToServer, &mut bits, |cx| s.inspect_payload(cx, None, d, None))
-    };
+    let mut run =
+        |d: &[u8]| with_ctx("", Dir::ToServer, &mut bits, |cx| s.inspect_payload(cx, None, d, None));
     assert_eq!([run(b"two"), run(b"one"), run(b"two")], [0, 0, 1]);
     // Both in one packet: the setter goes first, whatever its number.
-    assert_eq!(with_ctx("", Dir::ToServer, &mut Vec::new(), |cx| s.inspect_payload(cx, None, b"two one", None)), 1);
+    assert_eq!(
+        with_ctx("", Dir::ToServer, &mut Vec::new(), |cx| s.inspect_payload(cx, None, b"two one", None)),
+        1
+    );
 }
 
 #[test]
@@ -123,7 +127,8 @@ fn protocol_buffers_old_and_new_style() {
         r#"alert http any any -> any any (http.uri; content:"/other"; sid:4;)"#,
         r#"alert http any any -> any any (pcre:"/gate$/U"; sid:5;)"#,
     ]);
-    let v = Fields(vec![(Buf::HttpMethod, b"POST"), (Buf::HttpUri, b"/a/gate"), (Buf::HttpHost, b"evil.com")]);
+    let v =
+        Fields(vec![(Buf::HttpMethod, b"POST"), (Buf::HttpUri, b"/a/gate"), (Buf::HttpHost, b"evil.com")]);
     let run = |dir| with_ctx("http", dir, &mut Vec::new(), |cx| s.inspect_message(cx, &v));
     assert_eq!(run(Dir::ToServer), 4);
     assert_eq!(run(Dir::ToClient), 0);
@@ -136,7 +141,10 @@ fn unsupported_rules_are_refused_with_a_reason() {
         ("alert tcp any any -> any any (pcre:\"/a(?=b)/\"; sid:1;)", "linear-time"),
         ("alert tcp any any -> any any (content:\"a\";)", "no sid"),
         ("alert tcp $NOPE any -> any any (sid:1;)", "unknown variable"),
-        ("alert http any any -> any any (http.uri; content:\"a\"; http.stat_code; content:\"2\"; sid:1;)", "never travels"),
+        (
+            "alert http any any -> any any (http.uri; content:\"a\"; http.stat_code; content:\"2\"; sid:1;)",
+            "never travels",
+        ),
     ] {
         let (s, bad) = RuleSet::load(&[("t".into(), r.into())], &HashMap::new());
         assert!(s.is_empty() && bad[0].reason.contains(why), "{bad:?}");

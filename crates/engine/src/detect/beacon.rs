@@ -108,7 +108,9 @@ pub struct Beacons {
 /// Protocols that keep time or keep alive by design.
 fn periodic_by_design(port: u16, pr: u8) -> bool {
     match pr {
-        proto::UDP => matches!(port, 53 | 67 | 68 | 123 | 137 | 138 | 161 | 500 | 1900 | 3478 | 4500 | 5353 | 5355),
+        proto::UDP => {
+            matches!(port, 53 | 67 | 68 | 123 | 137 | 138 | 161 | 500 | 1900 | 3478 | 4500 | 5353 | 5355)
+        }
         _ => matches!(port, 53 | 853 | 5223 | 5228),
     }
 }

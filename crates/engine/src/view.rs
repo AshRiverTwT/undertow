@@ -36,7 +36,9 @@ impl View for HttpView<'_> {
             (Buf::HttpUri, Dir::ToServer) => Some(Cow::Borrowed(&m.uri)),
             (Buf::HttpUriRaw, Dir::ToServer) => Some(Cow::Borrowed(&m.uri_raw)),
             (Buf::HttpUserAgent, Dir::ToServer) => head("user-agent"),
-            (Buf::HttpHost, Dir::ToServer) => m.header("host").and_then(|_| owned(m.host())),
+            (Buf::HttpHost, Dir::ToServer) => {
+                (m.header("host").is_some() || m.method == b"CONNECT").then(|| Cow::Owned(m.host()))
+            }
             (Buf::HttpRequestBody, Dir::ToServer) if !m.body.is_empty() => Some(Cow::Borrowed(&m.body)),
             (Buf::HttpRequestLine, Dir::ToServer) => Some(Cow::Borrowed(&m.line)),
             (Buf::HttpReferer, Dir::ToServer) => head("referer"),
@@ -50,6 +52,7 @@ impl View for HttpView<'_> {
             (Buf::HttpServer, Dir::ToClient) => head("server"),
             (Buf::HttpLocation, Dir::ToClient) => head("location"),
             (Buf::HttpHeader, _) => owned(m.header_block()),
+            (Buf::HttpHeaderRaw, _) => Some(Cow::Borrowed(&m.raw_headers)),
             (Buf::HttpHeaderNames, _) => {
                 let mut v = b"\r\n".to_vec();
                 for (n, _) in &m.headers {

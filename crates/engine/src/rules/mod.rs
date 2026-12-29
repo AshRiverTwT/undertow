@@ -32,6 +32,7 @@ pub enum Buf {
     HttpUri,
     HttpUriRaw,
     HttpHeader,
+    HttpHeaderRaw,
     HttpHeaderNames,
     HttpCookie,
     HttpUserAgent,
@@ -445,9 +446,10 @@ impl RuleSet {
         let mut seen = AHashMap::new();
         for (file, text) in files {
             for (line, l) in parse::logical_lines(text) {
-                let sid = l.split("sid:").nth(1).and_then(|s| {
-                    s.trim_start().split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
-                });
+                let sid = l
+                    .split("sid:")
+                    .nth(1)
+                    .and_then(|s| s.trim_start().split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
                 let reason = match parse::rule(&l, vars) {
                     Ok(r) if seen.insert(r.sid, ()).is_none() => {
                         rules.push(r);
@@ -574,10 +576,12 @@ impl RuleSet {
                 r.buffers.iter().all(|(_, t, ms)| evaluate(ms, &transform(d.into(), t), base as usize))
             };
             let packet_ok = || r.packet.iter().all(|p| meta.is_some_and(|m| p.test(m)));
+            // A rule for both looks at the stream only where it holds more than this packet.
+            let stream = |(w, base): (&[u8], u64)| {
+                (r.relevance == Relevance::Stream || w.len() > data.len()) && on(w, base)
+            };
             let hit = (r.relevance != Relevance::Stream && packet_ok() && on(data, 0))
-                || (r.relevance != Relevance::Packet
-                    && packet_ok()
-                    && window.is_some_and(|(w, base)| w.len() > data.len() && on(w, base)));
+                || (r.relevance != Relevance::Packet && packet_ok() && window.is_some_and(stream));
             if hit {
                 fire(r, i, cx);
             }

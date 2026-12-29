@@ -53,10 +53,8 @@ impl Intel {
             if get(verdict) != "" && get(verdict) != "malicious" {
                 continue;
             }
-            let i = Indicator {
-                description: get(desc).to_owned(),
-                confidence: get(conf).parse().unwrap_or(75),
-            };
+            let i =
+                Indicator { description: get(desc).to_owned(), confidence: get(conf).parse().unwrap_or(75) };
             let key = (get(Some(kind)).to_ascii_lowercase(), get(Some(value)).to_ascii_lowercase());
             me.by_kind.insert(key, i);
         }
@@ -130,7 +128,11 @@ fn finding(cfg: &Config, f: &FlowKey, what: &str, value: &str, i: &Indicator) ->
     let (actor, target) = if cfg.is_home(f.src) { (f.src, f.dst) } else { (f.dst, f.src) };
     let x = Finding::new("intel", severity, Tactic::CommandAndControl, "T1071", actor)
         .title(format!("Contact with a known malicious {what}: {value}"))
-        .detail(if i.description.is_empty() { "Listed in a threat feed.".into() } else { i.description.clone() })
+        .detail(if i.description.is_empty() {
+            "Listed in a threat feed.".into()
+        } else {
+            i.description.clone()
+        })
         .key(value)
         .flow(f)
         .with("indicator", value)

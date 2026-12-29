@@ -70,7 +70,9 @@ pub fn parse(der: &[u8]) -> Option<Cert> {
             if oid.body != [0x55, 0x1d, 0x11] {
                 continue;
             }
-            let Some(mut names) = e.next().and_then(|v| v.inner().next()).map(|s| s.inner()) else { continue };
+            let Some(mut names) = e.next().and_then(|v| v.inner().next()).map(|s| s.inner()) else {
+                continue;
+            };
             while let Some(n) = names.next() {
                 if n.tag == 0x82 && sans.len() < 32 {
                     sans.push(clean(n.body, 255).to_ascii_lowercase());

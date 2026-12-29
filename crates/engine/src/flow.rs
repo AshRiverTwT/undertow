@@ -81,6 +81,11 @@ struct Flow {
     closed_at: Option<Ts>,
     fin: [bool; 2],
     midstream: bool,
+    /// Lowest TTL or hop limit the client sent with.
+    client_ttl: u8,
+    body_limits: [usize; 2],
+    /// Reassembled and parsed. Otherwise only single packets are inspected.
+    tracked: bool,
     attempt_reported: bool,
     streams: [Reassembler; 2],
     app: App,
@@ -237,6 +242,9 @@ impl Flow {
             closed_at: None,
             fin: [false; 2],
             midstream,
+            client_ttl: u8::MAX,
+            body_limits: [cfg.http_request_body_limit, cfg.http_response_body_limit],
+            tracked: !midstream || cfg.midstream,
             attempt_reported: false,
             streams: [stream(b.0), stream(a.0)],
             app: App::Probing([Vec::new(), Vec::new()]),
@@ -266,6 +274,9 @@ impl Flow {
     }
 
     fn established(&self) -> bool {
+        if !self.tracked {
+            return false;
+        }
         match self.state {
             // Without a handshake, a flow counts as established once both sides have spoken.
             State::None => self.total.packets.iter().all(|p| *p > 0),
@@ -285,6 +296,9 @@ impl Flow {
         let payload = m.payload(frame);
         self.last = self.last.max(out.ts);
         self.total.packets[i] += 1;
+        if from_client {
+            self.client_ttl = self.client_ttl.min(m.ttl);
+        }
         self.total.payload[i] += payload.len() as u64;
         self.total.bytes[i] += u64::from(m.ip_len);
         if from_client && !payload.is_empty() {
@@ -354,7 +368,11 @@ impl Flow {
         }
 
         let mut inspected = false;
-        if !payload.is_empty() {
+        if !self.tracked {
+            self.payload_rules(dir, Some(m), payload, None, rules, out);
+            inspected = true;
+        } else if !payload.is_empty() && t.flags & flags::RST == 0 {
+            // Data in a reset is a diagnostic message at most. The receiver does not deliver it.
             // Data in a SYN comes after the SYN itself, which takes one sequence number.
             let seq = if syn { t.seq.wrapping_add(1) } else { t.seq };
             let mut s = std::mem::take(&mut self.streams[i]);
@@ -370,7 +388,9 @@ impl Flow {
         }
         if !inspected {
             // Nothing was delivered, but rules about flags and header fields still apply.
-            self.payload_rules(dir, Some(m), &[], None, rules, out);
+            // A reset's data is not part of the stream, but packet rules still see it.
+            let raw = if t.flags & flags::RST != 0 { payload } else { &[] };
+            self.payload_rules(dir, Some(m), raw, None, rules, out);
         }
         let j = dir.flip().index();
         if ack && self.streams[j].has_held() {
@@ -438,7 +458,7 @@ impl Flow {
             }
             App::Unknown => {
                 // TLS can start late: after STARTTLS, or behind a SOCKS or RDP greeting.
-                if tls::looks_like_tls(data) == Some(true) && data[5] == 1 {
+                if tls::looks_like_tls(data) == Some(true) {
                     self.app = App::Tls(Box::default());
                     self.app_name = "tls";
                     self.parse(dir, data, window, rules, out);
@@ -461,30 +481,37 @@ impl Flow {
             false if b"SSH-".starts_with(d) => None,
             false => Some(false),
         };
-        let some = |d: &[u8], f: &dyn Fn(&[u8]) -> Option<bool>| if d.is_empty() { Some(false) } else { f(d) };
-        let app: Option<(App, &'static str)> = if test(some(c, &tls::looks_like_tls)) || test(some(s, &tls::looks_like_tls)) {
-            Some((App::Tls(Box::default()), "tls"))
-        } else if test(some(c, &http::looks_like_request)) || s.starts_with(b"HTTP/1.") {
-            Some((App::Http(Box::default()), "http"))
-        } else if test(some(c, &ssh)) || test(some(s, &ssh)) {
-            Some((App::Ssh(Box::default()), "ssh"))
-        } else if test(some(c, &smb::looks_like_smb)) {
-            Some((App::Smb(Box::default()), "smb"))
-        } else if test(some(c, &rpc::looks_like_rpc)) {
-            Some((App::Rpc(Box::default()), "dcerpc"))
-        } else if self.key.dport == 53 && c.len() > 14 {
-            dns::parse(&c[2..]).map(|_| (App::DnsTcp(Box::default()), "dns"))
-        } else if self.key.dport == 88 && c.len() > 5 && c[..2] == [0, 0] && c[4] >> 5 == 3 {
-            Some((App::KrbTcp(Box::default()), "krb5"))
-        } else {
-            None
-        };
+        let some =
+            |d: &[u8], f: &dyn Fn(&[u8]) -> Option<bool>| if d.is_empty() { Some(false) } else { f(d) };
+        let app: Option<(App, &'static str)> =
+            if test(some(c, &tls::looks_like_tls)) || test(some(s, &tls::looks_like_tls)) {
+                Some((App::Tls(Box::default()), "tls"))
+            } else if test(some(c, &http::looks_like_request)) || s.starts_with(b"HTTP/1.") {
+                let mut p = http::Parser::new(self.body_limits);
+                if !c.is_empty() && http::looks_like_request(c) == Some(false) {
+                    p.client_lost();
+                }
+                Some((App::Http(Box::new(p)), "http"))
+            } else if test(some(c, &ssh)) || test(some(s, &ssh)) {
+                Some((App::Ssh(Box::default()), "ssh"))
+            } else if test(some(c, &smb::looks_like_smb)) {
+                Some((App::Smb(Box::default()), "smb"))
+            } else if test(some(c, &rpc::looks_like_rpc)) {
+                Some((App::Rpc(Box::default()), "dcerpc"))
+            } else if self.key.dport == 53 && c.len() > 14 {
+                dns::parse(&c[2..]).map(|_| (App::DnsTcp(Box::default()), "dns"))
+            } else if self.key.dport == 88 && c.len() > 5 && c[..2] == [0, 0] && c[4] >> 5 == 3 {
+                Some((App::KrbTcp(Box::default()), "krb5"))
+            } else {
+                None
+            };
         if let Some((a, n)) = app {
             self.app_name = n;
             return Some(a);
         }
         // Wait a little for the client if only the server has spoken: many servers go first.
-        let waiting = undecided || c.is_empty();
+        // Also wait for the server's first words if the client's do not settle it.
+        let waiting = undecided || c.is_empty() || s.is_empty();
         if waiting && c.len().max(s.len()) < PROBE_MAX { None } else { Some(App::Unknown) }
     }
 
@@ -561,11 +588,23 @@ impl Flow {
             match f {
                 http::Out::Request(m) => {
                     let v = HttpView(&m, Dir::ToServer);
-                    self.message(&[Dir::ToServer], &v, if dir == Dir::ToServer { window } else { &[] }, rules, out);
+                    self.message(
+                        &[Dir::ToServer],
+                        &v,
+                        if dir == Dir::ToServer { window } else { &[] },
+                        rules,
+                        out,
+                    );
                 }
                 http::Out::Response(m) => {
                     let v = HttpView(&m, Dir::ToClient);
-                    self.message(&[Dir::ToClient], &v, if dir == Dir::ToClient { window } else { &[] }, rules, out);
+                    self.message(
+                        &[Dir::ToClient],
+                        &v,
+                        if dir == Dir::ToClient { window } else { &[] },
+                        rules,
+                        out,
+                    );
                 }
                 http::Out::Done(h) => out.push(self.key, Body::Http(*h)),
                 http::Out::Switched(rest) => return Some(rest),
@@ -748,6 +787,7 @@ impl Flow {
             total: self.total,
             delta,
             midstream: self.midstream,
+            client_ttl: self.client_ttl,
             gap_bytes: self.streams.iter().map(|s| s.gap_bytes).sum(),
             pulses: std::mem::take(&mut self.pulses),
         };
@@ -769,13 +809,39 @@ pub fn entropy(d: &[u8]) -> f32 {
 /// Whether an echo payload is a filling that ping tools use: constant, counting, or the alphabet.
 /// The first bytes may be a timestamp.
 fn ordinary_ping(d: &[u8]) -> bool {
-    let d = d.get(16..).unwrap_or(&[]);
-    if d.len() < 2 {
-        return true;
+    // Ping tools put a sequence number or a timestamp first, then a fixed fill: a counting
+    // sequence (Linux, macOS), the alphabet (Windows) or a short repeated pattern (-p).
+    (0..=16).step_by(4).any(|skip| {
+        let d = d.get(skip..).unwrap_or(&[]);
+        if d.len() < 2 {
+            return true;
+        }
+        let counting = d
+            .windows(2)
+            .filter(|w| w[1] == w[0] || w[1] == w[0].wrapping_add(1) || (w[0], w[1]) == (b'w', b'a'))
+            .count();
+        if counting * 10 >= (d.len() - 1) * 9 {
+            return true;
+        }
+        (1..=8).filter(|&p| p < d.len()).any(|p| {
+            let same = (p..d.len()).filter(|&i| d[i] == d[i - p]).count();
+            same * 10 >= (d.len() - p) * 9
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn ordinary_ping_fills() {
+        let mut linux = vec![7u8; 16];
+        linux.extend(0x10u8..0x40);
+        assert!(super::ordinary_ping(&linux));
+        assert!(super::ordinary_ping(b"abcdefghijklmnopqrstuvwabcdefghi"));
+        let mut pattern = vec![0, 0, 0, 0, 0x13, 0x8d, 0xd1, 0x24];
+        pattern.extend(std::iter::repeat_n([0xab, 0xcd], 14).flatten());
+        assert!(super::ordinary_ping(&pattern));
+        let secret: Vec<u8> = (0..64u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        assert!(!super::ordinary_ping(&secret));
     }
-    let regular = d
-        .windows(2)
-        .filter(|w| w[1] == w[0] || w[1] == w[0].wrapping_add(1) || (w[0], w[1]) == (b'w', b'a'))
-        .count();
-    regular * 10 >= (d.len() - 1) * 9
 }

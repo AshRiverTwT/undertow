@@ -77,17 +77,23 @@ impl ActiveDirectory {
         {
             *self.dropped.get((f.src, f.dst), e.ts) = Some((e.ts, s.path.clone()));
             out.push(
-                Finding::new("admin_share_program", Severity::High, Tactic::LateralMovement, "T1021.002", f.src)
-                    .title(format!("Program copied to an administrative share on {}", f.dst))
-                    .detail(
-                        "Writing there needs administrator rights on the target. Remote execution tools place \
+                Finding::new(
+                    "admin_share_program",
+                    Severity::High,
+                    Tactic::LateralMovement,
+                    "T1021.002",
+                    f.src,
+                )
+                .title(format!("Program copied to an administrative share on {}", f.dst))
+                .detail(
+                    "Writing there needs administrator rights on the target. Remote execution tools place \
                          their program this way before starting it.",
-                    )
-                    .key(&s.path)
-                    .target(f.dst)
-                    .flow(f)
-                    .with("share", &s.share)
-                    .with("file", &s.path),
+                )
+                .key(&s.path)
+                .target(f.dst)
+                .flow(f)
+                .with("share", &s.share)
+                .with("file", &s.path),
             );
         }
         let changes = match s.op {
@@ -212,8 +218,12 @@ impl ActiveDirectory {
                 format!("{} installed a printer driver on {to}", f.src),
                 "Unpatched print spoolers run any driver they are given, with full rights (CVE-2021-34527).",
             ),
-            "EfsRpcOpenFileRaw" | "EfsRpcEncryptFileSrv" | "EfsRpcDecryptFileSrv" | "NetrDfsAddStdRoot"
-            | "NetrDfsRemoveStdRoot" | "RpcRemoteFindFirstPrinterChangeNotificationEx" => add(
+            "EfsRpcOpenFileRaw"
+            | "EfsRpcEncryptFileSrv"
+            | "EfsRpcDecryptFileSrv"
+            | "NetrDfsAddStdRoot"
+            | "NetrDfsRemoveStdRoot"
+            | "RpcRemoteFindFirstPrinterChangeNotificationEx" => add(
                 "coerced_authentication",
                 High,
                 Tactic::CredentialAccess,

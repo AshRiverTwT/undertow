@@ -179,7 +179,14 @@ pub fn version_name(v: u16) -> String {
     }
 }
 
+/// The "random" value that marks a ServerHello as a HelloRetryRequest (RFC 8446, 4.1.3).
+const RETRY: [u8; 32] = [
+    0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8, 0x91, 0xc2,
+    0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
+];
+
 struct ServerHello {
+    retry: bool,
     version: u16,
     negotiated: u16,
     cipher: u16,
@@ -190,11 +197,11 @@ impl ServerHello {
     fn parse(body: &[u8]) -> Option<Self> {
         let mut c = Cursor::new(body);
         let version = c.u16()?;
-        c.skip(32)?;
+        let retry = c.array::<32>()? == RETRY;
         c.vec8()?;
         let cipher = c.u16()?;
         c.skip(1)?;
-        let mut h = Self { version, negotiated: version, cipher, extensions: Vec::new() };
+        let mut h = Self { retry, version, negotiated: version, cipher, extensions: Vec::new() };
         if let Some(mut exts) = c.vec16() {
             while let Some(ty) = exts.u16() {
                 let mut e = exts.vec16()?;
@@ -236,6 +243,8 @@ pub struct Parser {
     side: [Side; 2],
     pub info: Tls,
     reported: bool,
+    /// The server asked for another ClientHello, so its real answer is still to come.
+    retry: bool,
 }
 
 impl Parser {
@@ -273,6 +282,7 @@ impl Parser {
                     }
                     self.messages(dir);
                 }
+                20 if self.retry && dir == Dir::ToClient => {}
                 // Change cipher spec, or application data.
                 20 | 23 => self.side[dir.index()].dark = true,
                 21 => {}
@@ -281,7 +291,7 @@ impl Parser {
             if self.side[Dir::ToClient.index()].dark {
                 return Some(self.take());
             }
-            if self.side[dir.index()].dark || data.is_empty() {
+            if data.is_empty() || self.side[dir.index()].dark {
                 return Some(None);
             }
         }
@@ -304,13 +314,15 @@ impl Parser {
             used = c.pos();
             let b = body.rest();
             match (ty, dir) {
-                (1, _) => {
+                // After a retry, the first hello is the one that shows the client's nature.
+                (1, _) if self.info.ja3.is_none() => {
                     if let Some(h) = ClientHello::parse(b) {
                         h.describe(&mut self.info, 't');
                     }
                 }
                 (2, _) => {
                     if let Some(h) = ServerHello::parse(b) {
+                        self.retry = h.retry;
                         self.info.version = version_name(h.negotiated);
                         self.info.cipher = Some(h.cipher);
                         self.info.ja3s = Some(h.ja3s());

@@ -200,6 +200,8 @@ pub struct FlowRecord {
     pub delta: Volume,
     /// The capture began in the middle of this flow.
     pub midstream: bool,
+    /// Lowest TTL the client sent with. Traceroute starts at 1.
+    pub client_ttl: u8,
     pub gap_bytes: u64,
     /// When the client spoke after a silence, and how much it said. Input for beacon detection.
     #[serde(skip)]

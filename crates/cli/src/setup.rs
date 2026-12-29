@@ -35,7 +35,10 @@ fn rule_files(paths: &[PathBuf]) -> Result<Vec<(String, String)>, String> {
     for p in paths {
         if p.is_dir() {
             let dir = std::fs::read_dir(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
-            files.extend(dir.filter_map(|e| Some(e.ok()?.path())).filter(|p| p.extension().is_some_and(|x| x == "rules")));
+            files.extend(
+                dir.filter_map(|e| Some(e.ok()?.path()))
+                    .filter(|p| p.extension().is_some_and(|x| x == "rules")),
+            );
         } else {
             files.push(p.clone());
         }

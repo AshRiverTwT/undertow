@@ -38,6 +38,7 @@ pub mod link {
     pub const IPV4: u32 = 228;
     pub const IPV6: u32 = 229;
     pub const LINUX_SLL2: u32 = 276;
+    pub const C_HDLC: u32 = 104;
 }
 
 /// How many headers of tunnelling to follow before giving up. Stops a crafted packet of nested
@@ -76,12 +77,14 @@ pub struct Meta {
     pub dst_mac: [u8; 6],
     pub l4: L4,
     pub payload: (u32, u32),
-    /// The transport checksum was present, covered data we hold in full, and was wrong.
+    /// The IPv4 header checksum is wrong, or the transport checksum is and we hold all it covers.
     pub bad_checksum: bool,
     /// The capture's snap length cut this packet short.
     pub truncated: bool,
     /// How many tunnel headers were removed to get here.
     pub encap: u8,
+    /// The transport header is broken. The packet is still good for rules on the IP layer.
+    pub l4_malformed: bool,
 }
 
 impl Meta {
@@ -164,6 +167,10 @@ pub fn decode(linktype: u32, frame: &[u8]) -> Decoded {
         link::NULL | link::LOOP => ip_any(frame, 4, Ctx::default()),
         link::LINUX_SLL => sll(frame, c),
         link::LINUX_SLL2 => sll2(frame, c),
+        link::C_HDLC => match Cursor::new(frame).u32() {
+            Some(h) => ethertype(frame, 4, h as u16, Ctx::default()),
+            None => Err(Malformed::Link),
+        },
         link::PPP => ppp(frame, if frame.starts_with(&[0xff, 0x03]) { 2 } else { 0 }, Ctx::default()),
         _ => Ok(Decoded::Ignored),
     };
@@ -260,6 +267,23 @@ fn ethertype(frame: &[u8], off: usize, ty: u16, mut ctx: Ctx) -> Res {
         }
         // Transparent Ethernet bridging, as used inside GRE and GENEVE.
         0x6558 => ethernet(frame, off, ctx),
+        // Network Service Header (RFC 8300): the length counts four-byte words.
+        0x894f => {
+            let mut c = at(frame, off);
+            let (b, _md, next) =
+                c.u16().zip(c.u8()).zip(c.u8()).map(|((a, b), c)| (a, b, c)).ok_or(Malformed::Link)?;
+            let len = usize::from(b & 0x3f) * 4;
+            if b >> 14 != 0 || len < 8 {
+                return Err(Malformed::Link);
+            }
+            match next {
+                1 => ipv4(frame, off + len, ctx),
+                2 => ipv6(frame, off + len, ctx),
+                3 => ethernet(frame, off + len, ctx),
+                5 => ethertype(frame, off + len, 0x8847, ctx),
+                _ => Ok(Decoded::Ignored),
+            }
+        }
         _ => Ok(Decoded::Ignored),
     }
 }
@@ -325,9 +349,8 @@ fn ipv4(frame: &[u8], off: usize, ctx: Ctx) -> Res {
     if vihl >> 4 != 4 || hlen < 20 || total < hlen || frame.len() < off + hlen {
         return Err(Malformed::Ipv4Header);
     }
-    if checksum::ip(&frame[off..off + hlen]) != 0 && frame[off + 10..off + 12] != [0, 0] {
-        return Err(Malformed::Ipv4Checksum);
-    }
+    // Zero means that the network card was left to fill it in.
+    let bad_header = checksum::ip(&frame[off..off + hlen]) != 0 && frame[off + 10..off + 12] != [0, 0];
     let start = off + hlen;
     // Ethernet pads short frames, so the IP length wins over the frame length.
     let end = (off + total).min(frame.len());
@@ -336,6 +359,9 @@ fn ipv4(frame: &[u8], off: usize, ctx: Ctx) -> Res {
     let more = frag & 0x2000 != 0;
     let offset = u32::from(frag & 0x1fff) * 8;
     if more || offset != 0 {
+        if bad_header {
+            return Err(Malformed::Ipv4Checksum);
+        }
         return Ok(Decoded::Fragment(FragMeta {
             src,
             dst,
@@ -350,7 +376,12 @@ fn ipv4(frame: &[u8], off: usize, ctx: Ctx) -> Res {
             data: (start as u32, end as u32),
         }));
     }
-    transport(frame, start, end, proto, IpInfo { src, dst, ttl, id, len: total as u32, truncated }, ctx)
+    let mut d =
+        transport(frame, start, end, proto, IpInfo { src, dst, ttl, id, len: total as u32, truncated }, ctx);
+    if let Ok(Decoded::Ip(m)) = &mut d {
+        m.bad_checksum |= bad_header;
+    }
+    d
 }
 
 fn ipv6(frame: &[u8], off: usize, ctx: Ctx) -> Res {
@@ -450,6 +481,7 @@ fn transport(frame: &[u8], start: usize, end: usize, pr: u8, ip: IpInfo, mut ctx
         bad_checksum: false,
         truncated: ip.truncated,
         encap: ctx.encap,
+        l4_malformed: false,
     };
     let mut inner = ctx;
     inner.encap += 1;
@@ -461,11 +493,12 @@ fn transport(frame: &[u8], start: usize, end: usize, pr: u8, ip: IpInfo, mut ctx
                 c.skip(4)?;
                 Some((sp, dp, off, TcpMeta { seq, ack, flags: fl, window }))
             };
-            let (sp, dp, off, t) = parse().ok_or(Malformed::TcpHeader)?;
+            let parsed = parse().filter(|p| (20..=seg.len()).contains(&(usize::from(p.2 >> 4) * 4)));
+            let Some((sp, dp, off, t)) = parsed else {
+                m.l4_malformed = true;
+                return Ok(Decoded::Ip(m));
+            };
             let hlen = usize::from(off >> 4) * 4;
-            if hlen < 20 || hlen > seg.len() {
-                return Err(Malformed::TcpHeader);
-            }
             m.sport = sp;
             m.dport = dp;
             m.l4 = L4::Tcp(t);
@@ -474,10 +507,11 @@ fn transport(frame: &[u8], start: usize, end: usize, pr: u8, ip: IpInfo, mut ctx
         }
         proto::UDP => {
             let mut parse = || Some((c.u16()?, c.u16()?, c.u16()? as usize, c.u16()?));
-            let (sp, dp, ulen, sum) = parse().ok_or(Malformed::UdpHeader)?;
-            if ulen != 0 && (ulen < 8 || (ulen > seg.len() && !ip.truncated)) {
-                return Err(Malformed::UdpHeader);
-            }
+            let parsed = parse().filter(|p| p.2 == 0 || (p.2 >= 8 && (p.2 <= seg.len() || ip.truncated)));
+            let Some((sp, dp, ulen, sum)) = parsed else {
+                m.l4_malformed = true;
+                return Ok(Decoded::Ip(m));
+            };
             let ulen = if ulen == 0 { seg.len() } else { ulen.min(seg.len()) };
             m.sport = sp;
             m.dport = dp;
@@ -489,6 +523,7 @@ fn transport(frame: &[u8], start: usize, end: usize, pr: u8, ip: IpInfo, mut ctx
             // so that putting junk on port 4789 hides nothing.
             let tunnel = match dp {
                 4789 | 8472 => vxlan(frame, start + 8, inner),
+                4790 => vxlan_gpe(frame, start + 8, inner),
                 6081 => geneve(frame, start + 8, inner),
                 _ => None,
             };
@@ -536,6 +571,20 @@ fn vxlan(frame: &[u8], off: usize, ctx: Ctx) -> Option<Decoded> {
         return None;
     }
     useful(ethernet(frame, off + 8, ctx))
+}
+
+/// The generic protocol extension, which says what is inside instead of assuming Ethernet.
+fn vxlan_gpe(frame: &[u8], off: usize, ctx: Ctx) -> Option<Decoded> {
+    let h = frame.get(off..off + 8)?;
+    if h[0] & 0x0c != 0x0c {
+        return vxlan(frame, off, ctx);
+    }
+    match h[3] {
+        1 => useful(ipv4(frame, off + 8, ctx)),
+        2 => useful(ipv6(frame, off + 8, ctx)),
+        3 => useful(ethernet(frame, off + 8, ctx)),
+        _ => None,
+    }
 }
 
 fn geneve(frame: &[u8], off: usize, ctx: Ctx) -> Option<Decoded> {

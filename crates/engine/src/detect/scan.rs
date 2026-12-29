@@ -54,6 +54,8 @@ impl Scans {
             Body::Attempt(a) => a.outcome == Outcome::Accepted,
             // UDP has no handshake, so silence is the only sign. FIN, NULL and similar probes
             // show up as connections that carry nothing.
+            // Traceroute sends to unused ports on purpose, with a TTL too small to arrive.
+            Body::Flow(r) if r.client_ttl < 32 => return,
             Body::Flow(r) if r.closed && unicast(f.dst) => match f.proto {
                 proto::UDP if r.total.packets[1] == 0 && r.total.packets[0] <= 3 => false,
                 proto::UDP if r.total.packets[1] > 0 => true,
