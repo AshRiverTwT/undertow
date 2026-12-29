@@ -604,14 +604,24 @@ impl RuleSet {
         }
         found.extend(&self.always_message);
         Self::sort_unique(&mut found);
+        let mut made: Vec<(Buf, Option<Cow<'_, [u8]>>)> = Vec::new();
         for i in found {
             let r = &self.rules[i as usize];
             let message_rule = r.app_layer() || (r.app.is_some() && r.buffers.is_empty());
             if message_rule
                 && r.header_matches(cx)
-                && r.buffers
-                    .iter()
-                    .all(|(b, t, ms)| view.get(*b).is_some_and(|d| evaluate(ms, &transform(d, t), 0)))
+                && r.buffers.iter().all(|(b, t, ms)| {
+                    // Some buffers are put together on request, such as HTTP's header block.
+                    // Each is made once per message, however many rules look at it.
+                    let k = match made.iter().position(|(x, _)| x == b) {
+                        Some(k) => k,
+                        None => {
+                            made.push((*b, view.get(*b)));
+                            made.len() - 1
+                        }
+                    };
+                    made[k].1.as_deref().is_some_and(|d| evaluate(ms, &transform(Cow::Borrowed(d), t), 0))
+                })
             {
                 fire(r, i, cx);
             }

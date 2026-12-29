@@ -54,7 +54,7 @@ the engine analyzes one in about 0.4 seconds on four cores.
 
 | Set | Attacks | Recall | Precision |
 |---|---|---|---|
-| Standard (30 attacks and a 7-stage intrusion) | 296 | 100% | 100% (352 alerts) |
+| Standard (30 attacks and a 7-stage intrusion) | 296 | 100% | 100% (360 alerts) |
 | Evasive (12 harder variants) | 96 | 83.3% | 100% (88 alerts) |
 | Quiet day, 200 workstations, 8 hours, 6.5 million packets | 0 | | 0 false alerts |
 

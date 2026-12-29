@@ -482,7 +482,7 @@ pub fn workday(lab: &mut Lab, i: usize, from: Ts, to: Ts) {
     let ws = lab.net.workstations[i].clone();
     let user = lab.net.users[i].clone();
     let mut r = lab.r.fork(&ws.name);
-    let browser = if i % 3 == 0 { Browser::Firefox } else { Browser::Chrome };
+    let browser = if i.is_multiple_of(3) { Browser::Firefox } else { Browser::Chrome };
     let mut t = at(from, r.unit() * 1200.0);
     lab.cap.arp_request(t, &ws, lab.net.gateway.ip);
     lab.cap.arp_reply(at(t, 0.0005), GATEWAY_MAC, lab.net.gateway.ip, &ws);

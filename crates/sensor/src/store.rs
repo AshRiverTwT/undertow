@@ -148,8 +148,7 @@ fn write_loop(
     let mut last_sample = 0u64;
     let mut newest = 0i64;
     let mut pruned = Instant::now();
-    loop {
-        let Ok(first) = rx.recv() else { break };
+    while let Ok(first) = rx.recv() {
         let tx = c.transaction()?;
         let mut pending = Some(first);
         let started = Instant::now();

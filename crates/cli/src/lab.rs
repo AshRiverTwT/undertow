@@ -43,6 +43,9 @@ pub struct Args {
     /// Write the scores as JSON to this file
     #[arg(long, value_name = "FILE")]
     json: Option<PathBuf>,
+    /// Fail if an attack is missed, an alert is false or the intrusion is split up
+    #[arg(long)]
+    check: bool,
     /// List the attacks and exit
     #[arg(long)]
     list: bool,
@@ -98,6 +101,16 @@ pub fn run(a: &Args) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&scores).map_err(|e| e.to_string())?;
         std::fs::write(p, text).map_err(|e| format!("cannot write {}: {e}", p.display()))?;
     }
+    if a.check {
+        let missed: usize = scores.iter().map(|s| s.attacks.iter().filter(|f| !f.detected).count()).sum();
+        let false_alerts: usize = scores.iter().map(|s| s.false_alerts.len()).sum();
+        let split = scores.iter().filter(|s| s.campaign.is_some_and(|(a, b)| a < b)).count();
+        if missed + false_alerts + split > 0 {
+            return Err(format!(
+                "check failed: {missed} attacks missed, {false_alerts} false alerts, intrusion split in {split} runs"
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -115,7 +128,7 @@ fn write_out(dir: &PathBuf, seed: u64, s: &undertow_lab::Scenario) -> Result<(),
 }
 
 fn print_one(s: &Score) {
-    println!("{:<34} {:<10} {:>8}  {}", "attack", "technique", "delay", "detected as");
+    println!("{:<34} {:<10} {:>8}  detected as", "attack", "technique", "delay");
     for f in &s.attacks {
         let delay = f.delay.map_or("-".into(), |d| format!("{d:.0} s"));
         let what = if f.detected { f.kinds.join(", ") } else { "MISSED".into() };

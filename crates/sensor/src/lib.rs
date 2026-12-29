@@ -96,7 +96,10 @@ pub fn run(o: Options, cfg: Config, rules: RuleSet) -> Result<(), String> {
         l.started = Some(Instant::now());
         l.source = match &o.source {
             Source::Interface { name, .. } => format!("interface {name}"),
-            Source::Replay { path, .. } => format!("replay of {}", path.display()),
+            Source::Replay { path, .. } => format!(
+                "replay of {}",
+                path.file_name().map_or(path.display().to_string(), |n| n.to_string_lossy().into_owned())
+            ),
         };
     }
     let mut engine = Engine::new(cfg, rules, o.workers, Box::new(sink));
@@ -165,7 +168,7 @@ fn replay(
     let mut last_note = Instant::now();
     let mut buf = Vec::new();
     let mut n = 0u64;
-    while n % 4096 != 0 || !stopped() {
+    while !n.is_multiple_of(4096) || !stopped() {
         n += 1;
         buf.clear();
         let Some(rec) = r.next_into(&mut buf).map_err(at)? else { break };
@@ -181,7 +184,7 @@ fn replay(
             }
         }
         engine.push(rec.ts, rec.link, &buf);
-        if n % 4096 == 0 && last_note.elapsed() > Duration::from_secs(1) {
+        if n.is_multiple_of(4096) && last_note.elapsed() > Duration::from_secs(1) {
             last_note = Instant::now();
             let _ = updates.send(r#"{"type":"stats"}"#.into());
         }

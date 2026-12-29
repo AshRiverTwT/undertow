@@ -1,0 +1,50 @@
+# Settings for undertow analyze, serve and rules (-c FILE). Every line is optional; the values
+# shown are the defaults unless the comment says otherwise.
+
+# The networks being protected. Default: the private ranges.
+home_net = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"]
+
+# Domain controllers replicate the directory with each other, which is the same call as DCSync.
+# Hosts that answer Kerberos are learned as controllers too, but naming them avoids a race at
+# start-up. Example values.
+domain_controllers = ["10.10.1.10", "10.10.1.11"]
+
+# Hosts whose job looks like an attack, such as a vulnerability scanner. The behavioural
+# detectors ignore them; rules still apply. Example value.
+trusted_scanners = ["10.10.1.60"]
+
+# auto: drop packets with a wrong checksum, unless so many are wrong that the network card
+# fills them in after the capture point. verify: always drop. ignore: never check.
+checksums = "auto"
+
+# Follow TCP connections whose start was not seen.
+midstream = true
+
+# Bytes of each HTTP body kept for rules.
+http_request_body_limit = 102400
+http_response_body_limit = 102400
+
+max_flows = 500000
+
+# How overlapping TCP segments are resolved, by receiving host: first, last, bsd, linux or
+# windows. An attacker can send different data in overlapping segments, and the sensor must
+# assemble them as the target does. Default: linux everywhere.
+# [[overlap]]
+# net = "10.20.0.0/16"
+# policy = "linux"
+
+# Variables for rule files, on top of Suricata's usual set.
+[vars]
+HTTP_PORTS = "[80,8080,8000]"
+
+[detect]
+scan_targets = 25            # ports on one host, or hosts on one port
+beacon_min_score = 0.75
+beacon_min_contacts = 12
+beacon_min_minutes = 30.0
+brute_force_failures = 10    # failed logons from one source within ten minutes
+spray_accounts = 8           # accounts tried from one source within ten minutes
+exfil_min_mb = 50.0
+dns_tunnel_bytes = 3000      # bytes hidden in DNS names under one domain
+icmp_tunnel_bytes = 4000
+ransomware_files = 60        # files renamed or overwritten over SMB within a minute

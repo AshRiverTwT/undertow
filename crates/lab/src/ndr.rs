@@ -9,7 +9,7 @@ pub struct Ndr {
 
 impl Ndr {
     fn align(&mut self, n: usize) -> &mut Self {
-        while self.b.len() % n != 0 {
+        while !self.b.len().is_multiple_of(n) {
             self.b.push(0);
         }
         self

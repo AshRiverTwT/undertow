@@ -33,6 +33,13 @@ crossbeam-channel = "0.5"
 unsafe_op_in_unsafe_fn = "deny"
 unused_must_use = "deny"
 
+[workspace.lints.clippy]
+# Builders of test traffic take many parts of a packet at once.
+too_many_arguments = "allow"
+# Checksums and UTF-16 read fixed pairs of bytes; as_chunks needs a newer compiler.
+chunks_exact_to_as_chunks = "allow"
+should_implement_trait = "allow"
+
 [profile.release]
 lto = "thin"
 codegen-units = 4

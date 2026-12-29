@@ -310,11 +310,15 @@ function connect() {
   es.onmessage = () => { dirty = true; };
   es.onerror = () => { live = false; $("#dot").classList.remove("live"); };
 }
-setInterval(async () => {
+async function header() {
   try { const s = await summary(); $("#source").textContent = `${s.capture.source || "idle"} · ${num(s.capture.packets)} packets`; } catch { $("#source").textContent = "offline"; }
+}
+setInterval(async () => {
+  await header();
   if (dirty && current && ["overview", "incidents", "alerts"].includes(current.name) && !current.arg && !document.querySelector("details[open]")) { dirty = false; render(); }
 }, 2000);
 connect();
+header();
 route();
 </script>
 </body>

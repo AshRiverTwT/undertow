@@ -1,0 +1,48 @@
+[package]
+name = "undertow-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+undertow-packet = { path = "../crates/packet" }
+undertow-engine = { path = "../crates/engine" }
+
+[[bin]]
+name = "engine"
+path = "fuzz_targets/engine.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_file"
+path = "fuzz_targets/capture_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rules"
+path = "fuzz_targets/rules.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "protocols"
+path = "fuzz_targets/protocols.rs"
+test = false
+doc = false
+bench = false

@@ -78,7 +78,7 @@ fn content_bytes(s: &str) -> Res<Vec<u8>> {
             b'|' => {
                 let hex: Vec<u8> =
                     it.by_ref().take_while(|b| *b != b'|').filter(|b| !b.is_ascii_whitespace()).collect();
-                if hex.len() % 2 != 0 {
+                if !hex.len().is_multiple_of(2) {
                     return Err("odd number of hex digits in content".into());
                 }
                 for p in hex.chunks(2) {
