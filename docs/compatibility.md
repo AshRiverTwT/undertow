@@ -13,7 +13,7 @@ Tests are skipped when they require another Suricata version than 7.0.3, or need
 | | |
 |---|---|
 | Rule and capture pairs usable by both | 378 |
-| Same verdict | 366 (96.8%) |
+| Same verdict | 365 (96.6%) |
 | Different, and the test suite says Undertow is right | 2 |
 | Different, and the test suite says Suricata is right | 4 |
 
